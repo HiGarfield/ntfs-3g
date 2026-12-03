@@ -2617,7 +2617,7 @@ static void lookup_data_attr(ntfs_volume *vol,
 
 	if (ntfs_attr_lookup(AT_DATA, ustr, len, CASE_SENSITIVE,
 			 0, NULL, 0, *ctx))
-		perr_exit("ntfs_lookup_attr");
+		perr_exit("ntfs_attr_lookup");
 
 	ntfs_ucsfree(ustr);
 }
