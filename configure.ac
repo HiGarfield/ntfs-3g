@@ -501,14 +501,52 @@ fi
 # Checks for header files.
 AC_HEADER_STDC
 AC_HEADER_MAJOR
-AC_CHECK_HEADERS([ctype.h fcntl.h libgen.h libintl.h limits.h locale.h \
-	mntent.h stddef.h stdint.h stdlib.h stdio.h stdarg.h string.h \
-	strings.h errno.h time.h unistd.h utime.h wchar.h getopt.h features.h \
-	regex.h endian.h byteswap.h sys/byteorder.h sys/disk.h sys/endian.h \
-	sys/param.h sys/ioctl.h sys/mount.h sys/stat.h sys/types.h \
-	sys/vfs.h sys/statvfs.h linux/major.h linux/fd.h \
-	linux/fs.h inttypes.h linux/hdreg.h \
-	machine/endian.h windows.h syslog.h pwd.h malloc.h])
+AC_CHECK_HEADERS([ \
+	byteswap.h \
+	ctype.h \
+	endian.h \
+	errno.h \
+	fcntl.h \
+	features.h \
+	getopt.h \
+	inttypes.h \
+	libgen.h \
+	libintl.h \
+	limits.h \
+	linux/fd.h \
+	linux/fs.h \
+	linux/hdreg.h \
+	linux/major.h \
+	locale.h \
+	machine/endian.h \
+	malloc.h \
+	mntent.h \
+	pwd.h \
+	regex.h \
+	stdarg.h \
+	stddef.h \
+	stdint.h \
+	stdio.h \
+	stdlib.h \
+	string.h \
+	strings.h \
+	sys/byteorder.h \
+	sys/disk.h \
+	sys/endian.h \
+	sys/ioctl.h \
+	sys/mount.h \
+	sys/param.h \
+	sys/stat.h \
+	sys/statvfs.h \
+	sys/types.h \
+	sys/vfs.h \
+	syslog.h \
+	time.h \
+	unistd.h \
+	utime.h \
+	wchar.h \
+	windows.h \
+])
 
 # Checks for typedefs, structures, and compiler characteristics.
 AC_HEADER_STDBOOL
@@ -575,10 +613,38 @@ AC_FUNC_STRFTIME
 AC_FUNC_UTIME_NULL
 AC_FUNC_VPRINTF
 AC_CHECK_FUNCS([ \
-	atexit basename daemon dup2 fdatasync ffs getopt_long hasmntopt \
-	mbsinit memmove memset realpath regcomp setlocale setxattr \
-	strcasecmp strchr strdup strerror strnlen strsep strtol strtoul \
-	sysconf utime utimensat gettimeofday clock_gettime fork memcpy random snprintf \
+	atexit \
+	basename \
+	clock_gettime \
+	daemon \
+	dup2 \
+	fdatasync \
+	ffs \
+	fork \
+	getopt_long \
+	gettimeofday \
+	hasmntopt \
+	mbsinit \
+	memcpy \
+	memmove \
+	memset \
+	random \
+	realpath \
+	regcomp \
+	setlocale \
+	setxattr \
+	snprintf \
+	strcasecmp \
+	strchr \
+	strdup \
+	strerror \
+	strnlen \
+	strsep \
+	strtol \
+	strtoul \
+	sysconf \
+	utime \
+	utimensat \
 ])
 AC_SYS_LARGEFILE
 
