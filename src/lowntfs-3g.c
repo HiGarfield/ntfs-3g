@@ -517,8 +517,12 @@ static void ntfs_fuse_statfs(fuse_req_t req,
 
 static void set_fuse_error(int *err)
 {
-	if (!*err)
+	if (!*err) {
 		*err = -errno;
+		if (*err >= 0) {
+			*err = -EIO;
+		}
+	}
 }
 
 #if 0 && (defined(__APPLE__) || defined(__DARWIN__)) /* Unfinished. */
@@ -3629,11 +3633,17 @@ static void ntfs_fuse_getxattr(fuse_req_t req, fuse_ino_t ino, const char *name,
 					if (dir_ni && ntfs_inode_close(dir_ni))
 						set_fuse_error(&res);
 				} else
-					res = (res = -errno) ? res : EIO;
+					res = ((res = -errno) < 0) ? res : -EIO;
 				if (ntfs_inode_close(ni))
 					set_fuse_error(&res);
-			} else
-				res = (res = -errno) ? res : EIO;
+			} else {
+				/* Note: errno may be 0 here if the 'silent'
+				 * option was used. */
+				res = ((res = -errno) <= 0) ? res : -EIO;
+				if (!res) {
+					rsize = 0;
+				}
+			}
 #else
 			/*
 			 * Standard access control has been done by fuse/kernel
@@ -3657,10 +3667,10 @@ static void ntfs_fuse_getxattr(fuse_req_t req, fuse_ino_t ino, const char *name,
 				if (ntfs_inode_close(ni))
 					set_fuse_error(&res);
 			} else
-				res = (res = -errno) ? res : EIO;
+				res = ((res = -errno) < 0) ? res : -EIO;
 #endif
 		} else
-			res = (res = -errno) ? res : EIO;
+			res = ((res = -errno) < 0) ? res : -EIO;
 		if (res < 0)
 			fuse_reply_err(req, -res);
 		else
@@ -3691,7 +3701,7 @@ static void ntfs_fuse_getxattr(fuse_req_t req, fuse_ino_t ino, const char *name,
 #endif
 	ni = ntfs_inode_open(ctx->vol, INODE(ino));
 	if (!ni) {
-		res = -errno;
+		res = ((res = -errno) < 0) ? res : -EIO;
 		goto out;
 	}
 		/* Return with no result for symlinks, fifo, etc. */
@@ -3702,13 +3712,13 @@ static void ntfs_fuse_getxattr(fuse_req_t req, fuse_ino_t ino, const char *name,
 		/* otherwise file must be readable */
 #if !KERNELPERMS | (POSIXACLS & !KERNELACLS)
 	if (!ntfs_allowed_access(&security, ni, S_IREAD)) {
-		res = -errno;
+		res = ((res = -errno) < 0) ? res : -EIO;
 		goto exit;
 	}
 #endif
 	lename_len = fix_xattr_prefix(name, namespace, &lename);
 	if (lename_len == -1) {
-		res = -errno;
+		res = ((res = -errno) < 0) ? res : -EIO;
 		goto exit;
 	}
 	na = ntfs_attr_open(ni, AT_DATA, lename, lename_len);
@@ -3735,7 +3745,7 @@ static void ntfs_fuse_getxattr(fuse_req_t req, fuse_ino_t ino, const char *name,
 				bytes_read = ntfs_attr_pread(na, position,
 						rsize, value);
 			if (!value || (bytes_read != rsize)) {
-				res = -errno;
+				res = ((res = -errno) < 0) ? res : -EIO;
 			}
 			else if(bytes_read > INT_MAX) {
 				res = -ERANGE;
