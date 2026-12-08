@@ -411,6 +411,95 @@ int ntfs_ioctl(ntfs_inode *ni, unsigned long cmd,
 #else
 #warning Trimming not supported : FITRIM or BLKDISCARD not defined
 #endif
+#ifdef FS_IOC_GETFLAGS
+	case FS_IOC_GETFLAGS: {
+		int flags = 0;
+
+
+		if (ni->flags & FILE_ATTR_COMPRESSED) {
+			flags |= FS_COMPR_FL;
+		}
+
+		memcpy(data, &flags, sizeof(int));
+		break;
+	}
+#endif /* defined(FS_IOC_GETFLAGS) */
+#ifdef FS_IOC_SETFLAGS
+	case FS_IOC_SETFLAGS: {
+		int flags;
+
+		flags = *((const int*) data);
+		ntfs_log_info("flags=0x%X\n", flags);
+
+		if (flags & ~FS_COMPR_FL) {
+			ret = -ENOTTY;
+			break;
+		}
+
+		if (flags & FS_COMPR_FL) {
+			ni->flags |= FILE_ATTR_COMPRESSED;
+		}
+		else {
+			ni->flags &= ~FILE_ATTR_COMPRESSED;
+		}
+
+		NInoFileNameSetDirty(ni);
+		NInoSetDirty(ni);
+		break;
+	}
+#endif /* defined(FS_IOC_GETFLAGS) */
+#ifdef FS_IOC_FSGETXATTR
+	case FS_IOC_FSGETXATTR: {
+		struct fsxattr attr;
+
+		memset(&attr, 0, sizeof(attr));
+
+		memcpy(data, &attr, sizeof(attr));
+		break;
+	}
+#endif /* defined(FS_IOC_FSGETXATTR) */
+#ifdef FS_IOC_FSSETXATTR
+	case FS_IOC_FSSETXATTR: {
+		ret = -ENOTTY;
+		break;
+	}
+#endif /* defined(FS_IOC_FSSETXATTR) */
+#ifdef FS_IOC_GETFSLABEL
+	case FS_IOC_GETFSLABEL: {
+		size_t length;
+
+		length = strlen(ni->vol->vol_name);
+		if (length > FSLABEL_MAX - 1) {
+			length = FSLABEL_MAX - 1;
+		}
+
+		memcpy(data, ni->vol->vol_name, length);
+		((char*) data)[length] = '\0';
+		break;
+	}
+#endif /* defined(FS_IOC_GETFSLABEL) */
+#ifdef FS_IOC_SETFSLABEL
+	case FS_IOC_SETFSLABEL: {
+		int label_length;
+		ntfschar *label = NULL;
+		int res;
+
+		label_length = ntfs_mbstoucs(data, &label);
+		if (label_length < 0) {
+			ret = (ret = -errno) ? ret : -ENOMEM;
+			break;
+		}
+
+		res = ntfs_volume_rename(ni->vol, label, label_length);
+		ntfs_free(label);
+		if (res) {
+			ret = (ret = -errno) ? ret : -EIO;
+			break;
+		}
+
+		break;
+	}
+#endif /* defined(FS_IOC_SETFSLABEL) */
 	default :
 		ret = -EINVAL;
 		break;
