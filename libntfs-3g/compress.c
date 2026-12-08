@@ -1061,7 +1061,7 @@ static u32 read_clusters(ntfs_volume *vol, const runlist_element *rl,
 	got = 0;
 	xrl = rl;
 	xinbuf = inbuf;
-	first = FALSE;
+	first = TRUE;
 	do {
 		count = xrl->length << vol->cluster_size_bits;
 		xpos = xrl->lcn << vol->cluster_size_bits;
