@@ -42,35 +42,67 @@ AM_MAINTAINER_MODE
 AC_ARG_ENABLE(
 	[debug],
 	[AS_HELP_STRING([--enable-debug],[enable debugging code and output])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_debug="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-debug' value.])
+		fi
+	],
 	[enable_debug="no"]
 )
 
 AC_ARG_ENABLE(
 	[warnings],
 	[AS_HELP_STRING([--enable-warnings],[enable lots of compiler warnings])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_warnings="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-warnings' value.])
+		fi
+	],
 	[enable_warnings="no"]
 )
 
 AC_ARG_ENABLE(
 	[pedantic],
 	[AS_HELP_STRING([--enable-pedantic],[enable compile pedantic mode])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_pedantic="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-pedantic' value.])
+		fi
+	],
 	[enable_pedantic="no"]
 )
 
 AC_ARG_ENABLE(
 	[really-static],
 	[AS_HELP_STRING([--enable-really-static],[create fully static binaries])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_really_static="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-really-static' value.])
+		fi
+	],
 	[enable_really_static="no"]
 )
 
 AC_ARG_ENABLE(
 	[mount-helper],
 	[AS_HELP_STRING([--enable-mount-helper],[install mount helper @<:@default=enabled for linux@:>@])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_mount_helper="yes";
+		elif test "x${enableval}" = "xno"; then
+			enable_mount_helper="no";
+		else
+			AC_MSG_ERROR([Invalid '--enable-mount-helper' value.])
+		fi
+	],
 	[
 		case "${target_os}" in
 			linux*) enable_mount_helper="yes" ;;
@@ -82,42 +114,78 @@ AC_ARG_ENABLE(
 AC_ARG_ENABLE(
 	[ldscript],
 	[AS_HELP_STRING([--enable-ldscript],[use ldscript instead of .so symlink])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_ldscript="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-ldscript' value.])
+		fi
+	],
 	[enable_ldscript="no"]
 )
 
 AC_ARG_ENABLE(
 	[ldconfig],
 	[AS_HELP_STRING([--disable-ldconfig],[do not update dynamic linker cache using ldconfig])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_ldconfig="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-ldconfig' value.])
+		fi
+	],
 	[enable_ldconfig="yes"]
 )
 
 AC_ARG_ENABLE(
 	[library],
 	[AS_HELP_STRING([--disable-library],[do not install libntfs-3g but link it into ntfs-3g])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_library="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-library' value.])
+		fi
+	],
 	[enable_library="yes"]
 )
 
 AC_ARG_ENABLE(
 	[mtab],
 	[AS_HELP_STRING([--disable-mtab],[disable and ignore usage of /etc/mtab])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_mtab="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-mtab' value.])
+		fi
+	],
 	[enable_mtab="yes"]
 )
 
 AC_ARG_ENABLE(
 	[posix-acls],
 	[AS_HELP_STRING([--enable-posix-acls],[enable POSIX ACL support])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_posix_acls="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-posix-acls' value.])
+		fi
+	],
 	[enable_posix_acls="no"]
 )
 
 AC_ARG_ENABLE(
 	[xattr-mappings],
 	[AS_HELP_STRING([--enable-xattr-mappings],[enable system extended attributes mappings])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_xattr_mappings="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-xattr-mappings' value.])
+		fi
+	],
 	[enable_xattr_mappings="no"]
 )
 
@@ -125,21 +193,39 @@ AC_ARG_ENABLE(
 	[plugins],
 	[AS_HELP_STRING([--disable-plugins], [Disable external reparse point
 	 plugins for the ntfs-3g FUSE driver])],
-	[if test x${enableval} = "xyes"; then disable_plugins="no"; fi],
+	[
+		if test "x${enableval}" = "xyes"; then
+			disable_plugins="no";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-plugins' value.])
+		fi
+	],
 	[disable_plugins="no"]
 )
 
 AC_ARG_ENABLE(
 	[device-default-io-ops],
 	[AS_HELP_STRING([--disable-device-default-io-ops],[install default IO ops])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_device_default_io_ops="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-device-default-io-ops' value.])
+		fi
+	],
 	[enable_device_default_io_ops="yes"]
 )
 
 AC_ARG_ENABLE(
 	[ntfs-3g],
 	[AS_HELP_STRING([--disable-ntfs-3g],[disable the ntfs-3g FUSE driver])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_ntfs_3g="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-ntfs-3g' value.])
+		fi
+	],
 	[enable_ntfs_3g="yes"]
 )
 
@@ -147,21 +233,40 @@ AC_ARG_ENABLE(
 	[ntfsprogs],
 	[AS_HELP_STRING([--disable-ntfsprogs],[disable ntfsprogs utilities
 		       (default=no)])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_ntfsprogs="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-ntfsprogs' value.])
+		fi
+	],
 	[enable_ntfsprogs="yes"]
 )
 
 AC_ARG_ENABLE(crypto,
 	AS_HELP_STRING(--enable-crypto,enable crypto related code and utilities
-		       (default=no)), ,
-	enable_crypto=no
+		       (default=no)),
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_crypto="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-crypto' value.])
+		fi
+	],
+	[enable_crypto="no"]
 )
 
 AC_ARG_ENABLE(
 	[extras],
 	[AS_HELP_STRING([--enable-extras],[enable extra ntfsprogs utilities
 		       (default=no)])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_extras="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-extras' value.])
+		fi
+	],
 	[enable_extras="no"]
 )
 
@@ -169,14 +274,28 @@ AC_ARG_ENABLE(
 	[quarantined],
 	[AS_HELP_STRING([--enable-quarantined],[enable quarantined ntfsprogs utilities
 		       (default=no)])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_quarantined="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-quarantined' value.])
+		fi
+	],
 	[enable_quarantined="no"]
 )
 
 AC_ARG_ENABLE(
 	[nfconv],
 	[AS_HELP_STRING([--disable-nfconv],[disable the 'nfconv' patch, which adds support for Unicode normalization form conversion when built on Mac OS X @<:@default=enabled for Mac OS X@:>@])],
-	[enable_nfconv="no"],
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_nfconv="yes";
+		elif test "x${enableval}" = "xno"; then
+			enable_nfconv="no";
+		else
+			AC_MSG_ERROR([Invalid '--enable-nfconv' value.])
+		fi
+	],
 	[
 		case "${target_os}" in
 			darwin*) enable_nfconv="yes" ;;
@@ -188,7 +307,15 @@ AC_ARG_ENABLE(
 AC_ARG_ENABLE(
 	[fuse3],
 	[AS_HELP_STRING([--disable-fuse3],[disable building with libfuse3])],
-	[if test "x$enableval" = "xno"; then disable_fuse3="yes"; fi],
+	[
+		if test "x${enableval}" = "xno"; then
+			disable_fuse3="yes"
+		elif test "x${enableval}" = "xyes"; then
+			disable_fuse3="no"
+		else
+			AC_MSG_ERROR([Invalid '--enable-fuse3' value.])
+		fi
+	],
 	[disable_fuse3="no"]
 )
 
