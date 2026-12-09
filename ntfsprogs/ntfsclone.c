@@ -607,7 +607,7 @@ static void generate_serial_number(void) {
 	u64 sn;
 
 		/* different values for parallel processes */
-	srandom(time((time_t*)NULL) ^ (getpid() << 16));
+	srandom((unsigned int) (time((time_t*)NULL) ^ (getpid() << 16)));
 	sn = ((u64)random() << 32) | ((u64)random() & 0xffffffff);
 	volume_serial_number = cpu_to_le64(sn);
 }
@@ -677,7 +677,7 @@ static off_t tellin(int in)
 
 static int io_all(void *fd, void *buf, int count, int do_write)
 {
-	int i;
+	s64 i;
 	struct ntfs_device *dev = fd;
 
 	while (count > 0) {
@@ -702,11 +702,14 @@ static int io_all(void *fd, void *buf, int count, int do_write)
 		if (i < 0) {
 			if (errno != EAGAIN && errno != EINTR)
 				return -1;
+		} else if (i > count) {
+			errno = EINVAL;
+			return -1;
 		} else if (i == 0 && !do_write && opt.restore_image) {
 			return -1;
 		} else {
-			count -= i;
-			buf = i + (char *) buf;
+			count -= (int)i;
+			buf = ((int) i) + (char *) buf;
 		}
 	}
 	return 0;
@@ -766,7 +769,7 @@ static void copy_cluster(int rescue, u64 rescue_lcn, u64 lcn)
 {
 	char *buff;
 	/* vol is NULL if opt.restore_image is set */
-	s32 csize = le32_to_cpu(image_hdr.cluster_size);
+	s64 csize = le32_to_cpu(image_hdr.cluster_size);
 	BOOL backup_bootsector;
 	void *fd = (void *)&fd_in;
 	off_t rescue_pos;
@@ -789,13 +792,13 @@ static void copy_cluster(int rescue, u64 rescue_lcn, u64 lcn)
 	backup_bootsector = (lcn + 1)*csize >= full_device_size;
 	if (backup_bootsector) {
 		csize = full_device_size - lcn*csize;
-		if (csize < 0) {
+		if (csize < 0 || csize > INT_MAX) {
 			err_exit("Corrupted input, copy aborted");
 		}
 	}
 
 // need reading when not about to write ?
-	if (read_all(fd, buff, csize) == -1) {
+	if (read_all(fd, buff, (int)csize) == -1) {
 
 		if (errno != EIO) {
 			if (!errno && opt.restore_image)
@@ -855,7 +858,7 @@ static void copy_cluster(int rescue, u64 rescue_lcn, u64 lcn)
 	}
 
 	if ((!opt.metadata_image || wipe)
-	    && (write_all(&fd_out, buff, csize) == -1)) {
+	    && (write_all(&fd_out, buff, (int)csize) == -1)) {
 #ifndef NO_STATFS
 		int err = errno;
 		perr_printf("Write failed");
@@ -869,7 +872,7 @@ static void copy_cluster(int rescue, u64 rescue_lcn, u64 lcn)
 		perr_printf("Write failed");
 #endif
 	}
-	free(buff);
+	ntfs_free(buff);
 }
 
 static s64 lseek_out(int fd, s64 pos, int mode)
@@ -1000,7 +1003,7 @@ static void clone_ntfs(u64 nr_clusters, int more_use)
 		}
 	}
 	image_skip_clusters(cl - last_cl - 1);
-	free(buf);
+	ntfs_free(buf);
 }
 
 static void write_empty_clusters(s32 csize, s64 count,
@@ -1020,7 +1023,7 @@ static void write_empty_clusters(s32 csize, s64 count,
 			perr_exit("write_all");
 		progress_update(progress, ++(*p_counter));
 	}
-	free(buff);
+	ntfs_free(buff);
 }
 
 static void restore_image(void)
@@ -1103,20 +1106,45 @@ static void restore_image(void)
 	}
 }
 
+/*
+ *		Check that the entries of an index block can be walked
+ *
+ *	The volume is opened without the record checks, so the entries
+ *	have to be checked to end within the block before they are walked.
+ */
+
+static BOOL index_block_entries_ok(INDEX_BLOCK *ib, u32 block_size,
+				u64 inum)
+{
+	return ((((u64)le32_to_cpu(ib->index.index_length)
+			+ offsetof(INDEX_BLOCK, index)) <= block_size)
+		&& !ntfs_ie_stream_inconsistent(&ib->index, inum));
+}
+
+/*
+ *		Wipe the timestamps of the entries of a directory index
+ *
+ *	The entry stream must have been checked, so that the walk ends
+ *	on an END entry within the index.
+ */
+
 static void wipe_index_entry_timestams(INDEX_ENTRY *e)
 {
 	static const struct timespec zero_time = { .tv_sec = 0, .tv_nsec = 0 };
 	sle64 timestamp = timespec2ntfs(zero_time);
 
-	/* FIXME: can fall into infinite loop if corrupted */
 	while (!(e->ie_flags & INDEX_ENTRY_END)) {
 
-		e->key.file_name.creation_time = timestamp;
-		e->key.file_name.last_data_change_time = timestamp;
-		e->key.file_name.last_mft_change_time = timestamp;
-		e->key.file_name.last_access_time = timestamp;
+			/* skip entries too short for a file name */
+		if (le16_to_cpu(e->length) >=
+				offsetof(INDEX_ENTRY, key.file_name.file_name)) {
+			e->key.file_name.creation_time = timestamp;
+			e->key.file_name.last_data_change_time = timestamp;
+			e->key.file_name.last_mft_change_time = timestamp;
+			e->key.file_name.last_access_time = timestamp;
 
-		wiped_timestamp_data += 32;
+			wiped_timestamp_data += 32;
+		}
 
 		e = (INDEX_ENTRY *)((u8 *)e + le16_to_cpu(e->length));
 	}
@@ -1128,6 +1156,7 @@ static void wipe_index_allocation_timestamps(ntfs_inode *ni, ATTR_RECORD *attr)
 	INDEX_ENTRY *entry;
 	INDEX_ROOT *indexr;
 	u8 *bitmap, *byte;
+	u32 block_size;
 	int bit;
 	ntfs_attr *na;
 	ntfschar *name;
@@ -1142,6 +1171,13 @@ static void wipe_index_allocation_timestamps(ntfs_inode *ni, ATTR_RECORD *attr)
 
 	if (indexr->type != AT_FILE_NAME)
 		goto out_indexr;
+
+	block_size = le32_to_cpu(indexr->index_block_size);
+	if (block_size < NTFS_BLOCK_SIZE) {
+		perr_printf("Bad index block size %u in inode %lld",
+			    (unsigned int)block_size, (long long)ni->mft_no);
+		goto out_indexr;
+	}
 
 	name = (ntfschar *)((u8 *)attr + le16_to_cpu(attr->name_offset));
 	name_len = attr->name_length;
@@ -1172,31 +1208,32 @@ static void wipe_index_allocation_timestamps(ntfs_inode *ni, ATTR_RECORD *attr)
 	}
 
 	bit = 0;
-	while ((u8 *)tmp_indexa < (u8 *)indexa + na->data_size) {
+		/* only process whole blocks */
+	while (((u8 *)indexa + na->data_size - (u8 *)tmp_indexa)
+			>= (s64)block_size) {
 		if (*byte & (1 << bit)) {
 			if (ntfs_mst_post_read_fixup((NTFS_RECORD *)tmp_indexa,
-					le32_to_cpu(
-					indexr->index_block_size))) {
+					block_size)) {
 				perr_printf("Damaged INDX record");
 				goto out_indexa;
 			}
-			entry = (INDEX_ENTRY *)((u8 *)tmp_indexa + le32_to_cpu(
-				tmp_indexa->index.entries_offset) + 0x18);
-
-			wipe_index_entry_timestams(entry);
+			if (index_block_entries_ok(tmp_indexa, block_size, ni->mft_no)) {
+				entry = (INDEX_ENTRY *)((u8 *)tmp_indexa +
+					le32_to_cpu(tmp_indexa->index.entries_offset) + 0x18);
+				wipe_index_entry_timestams(entry);
+			}
 
 			if (ntfs_mft_usn_dec((MFT_RECORD *)tmp_indexa))
 				perr_exit("ntfs_mft_usn_dec");
 
 			if (ntfs_mst_pre_write_fixup((NTFS_RECORD *)tmp_indexa,
-					le32_to_cpu(
-					indexr->index_block_size))) {
+					block_size)) {
 				perr_printf("INDX write fixup failed");
 				goto out_indexa;
 			}
 		}
 		tmp_indexa = (INDEX_ALLOCATION *)((u8 *)tmp_indexa +
-				le32_to_cpu(indexr->index_block_size));
+				block_size);
 		bit++;
 		if (bit > 7) {
 			bit = 0;
@@ -1207,13 +1244,13 @@ static void wipe_index_allocation_timestamps(ntfs_inode *ni, ATTR_RECORD *attr)
 		perr_printf("ntfs_rl_pwrite failed for inode %lld",
 				(long long)ni->mft_no);
 out_indexa:
-	free(indexa);
+	ntfs_free(indexa);
 out_na:
 	ntfs_attr_close(na);
 out_bitmap:
-	free(bitmap);
+	ntfs_free(bitmap);
 out_indexr:
-	free(indexr);
+	ntfs_free(indexr);
 }
 
 static void wipe_index_root_timestamps(ATTR_RECORD *attr, sle64 timestamp)
@@ -1227,7 +1264,8 @@ static void wipe_index_root_timestamps(ATTR_RECORD *attr, sle64 timestamp)
 
 	while (!(entry->ie_flags & INDEX_ENTRY_END)) {
 
-		if (iroot->type == AT_FILE_NAME) {
+		if ((iroot->type == AT_FILE_NAME) && (le16_to_cpu(entry->length)
+				>= offsetof(INDEX_ENTRY, key.file_name.file_name))) {
 
 			entry->key.file_name.creation_time = timestamp;
 			entry->key.file_name.last_access_time = timestamp;
@@ -1280,6 +1318,13 @@ static void wipe_timestamps(ntfs_walk_clusters_ctx *image)
 	static const struct timespec zero_time = { .tv_sec = 0, .tv_nsec = 0 };
 	ATTR_RECORD *a = image->ctx->attr;
 	sle64 timestamp = timespec2ntfs(zero_time);
+
+		/*
+		 * The volume is opened without the record checks, so check
+		 * the attribute before writing into its value.
+		 */
+	if (ntfs_attr_inconsistent(a, image->ni->mft_no))
+		return;
 
 	if (a->type == AT_FILE_NAME)
 		WIPE_TIMESTAMPS(FILE_NAME_ATTR, a, timestamp);
@@ -1440,7 +1485,7 @@ static void wipe_mft(char *mrec, u32 mrecsz, u64 mft_no)
  *	The timestamps are (optionally) wiped
  */
 
-static void wipe_indx(char *mrec, u32 mrecsz)
+static void wipe_indx(char *mrec, u32 mrecsz, u64 inum)
 {
 	INDEX_ENTRY *entry;
 	INDEX_ALLOCATION *indexa;
@@ -1456,7 +1501,8 @@ static void wipe_indx(char *mrec, u32 mrecsz)
 		 */
 	if ((indexa->magic == magic_INDX)
 	    && (le32_to_cpu(indexa->index.entries_offset) >= sizeof(INDEX_HEADER))
-	    && (le32_to_cpu(indexa->index.allocated_size) <= mrecsz)) {
+	    && (le32_to_cpu(indexa->index.allocated_size) <= mrecsz)
+	    && index_block_entries_ok(indexa, mrecsz, inum)) {
 		entry = (INDEX_ENTRY *)((u8 *)mrec + le32_to_cpu(
 				indexa->index.entries_offset) + 0x18);
 		wipe_index_entry_timestams(entry);
@@ -1579,7 +1625,7 @@ static void copy_wipe_mft(ntfs_walk_clusters_ctx *image, runlist *rl)
 		}
 	}
 	image->current_lcn = current_lcn;
-	free(buff);
+	ntfs_free(buff);
 }
 
 /*
@@ -1649,7 +1695,8 @@ static void copy_wipe_i30(ntfs_walk_clusters_ctx *image, runlist *rl)
 				for (r=0; r<records_per_set; r++) {
 					if (!strncmp(&buff[r*indx_record_size],"INDX",4))
 						wipe_indx(&buff[r*indx_record_size],
-							indx_record_size);
+							indx_record_size,
+							image->ni->mft_no);
 				}
 			write_set(buff, csize, &current_lcn,
 					rl, wi, wj, clusters_per_set);
@@ -1661,7 +1708,7 @@ static void copy_wipe_i30(ntfs_walk_clusters_ctx *image, runlist *rl)
 		}
 	}
 	image->current_lcn = current_lcn;
-	free(buff);
+	ntfs_free(buff);
 }
 
 static void dump_clusters(ntfs_walk_clusters_ctx *image, runlist *rl)
@@ -1826,7 +1873,7 @@ static void walk_runs(struct ntfs_walk_cluster *walk)
 	    && (walk->image->ctx->attr->type == AT_DATA))
 		clone_logfile_parts(walk->image, rl);
 
-	free(rl);
+	ntfs_free(rl);
 }
 
 
@@ -1999,7 +2046,7 @@ static int walk_clusters(ntfs_volume *volume, struct ntfs_walk_cluster *walk)
 
 		err = ntfs_file_record_read(volume, mref, &ni->mrec, NULL);
 		if (err == -1) {
-			free(ni);
+			ntfs_free(ni);
 			continue;
 		}
 
@@ -2015,8 +2062,8 @@ static int walk_clusters(ntfs_volume *volume, struct ntfs_walk_cluster *walk)
 			}
 		}
 
-		free(ni->mrec);
-		free(ni);
+		ntfs_free(ni->mrec);
+		ntfs_free(ni);
 
 		if (deleted_inode)
 			continue;
@@ -2451,12 +2498,12 @@ static s64 open_image(void)
 		if (delta > 0) {
 			char *dummy_buf;
 
-			dummy_buf = malloc(delta);
+			dummy_buf = ntfs_malloc(delta);
 			if (!dummy_buf)
 				perr_exit("malloc dummy_buffer");
 			if (read_all(&fd_in, dummy_buf, delta) == -1)
 				perr_exit("read_all");
-			free(dummy_buf);
+			ntfs_free(dummy_buf);
 		}
 	}
 	return le64_to_cpu(image_hdr.device_size);
@@ -2709,7 +2756,7 @@ int main(int argc, char **argv)
 		if (opt.save_image)
 			fclose(stream_out);
 		ntfs_umount(vol,FALSE);
-		free(lcn_bitmap.bm);
+		ntfs_free(lcn_bitmap.bm);
 
 		if (opt.adjust_sector_size) {
 			BOOL dev_opened = TRUE;
@@ -2759,9 +2806,8 @@ int main(int argc, char **argv)
 				/* s64 offset */
 				0);
 			if (nbytes != sizeof(bs)) {
-				fprintf(stderr, "Error while reading "
-					"boot sector of NTFS volume: "
-					"%s\n",
+				fprintf(stderr, "Error while reading boot "
+					"sector of NTFS volume: %s\n",
 					strerror(errno));
 				exit(1);
 			}
@@ -2769,11 +2815,37 @@ int main(int argc, char **argv)
 			ntfs_sector_size =
 				/* Note: Misaligned? */
 				le16_to_cpu(bs.bpb.bytes_per_sector);
-			ntfs_cluster_size =
-				((u32) ntfs_sector_size) *
-				((bs.bpb.sectors_per_cluster > 128) ?
-				1 << (256 - bs.bpb.sectors_per_cluster)
-				: bs.bpb.sectors_per_cluster);
+
+			if ((bs.bpb.sectors_per_cluster >= 240) &&
+				(bs.bpb.sectors_per_cluster <= 253))
+			{
+				ntfs_cluster_size =
+					((u32) ntfs_sector_size) <<
+					(256 - bs.bpb.sectors_per_cluster);
+			}
+			else if (bs.bpb.sectors_per_cluster &&
+				!(bs.bpb.sectors_per_cluster &
+				(bs.bpb.sectors_per_cluster - 1)) &&
+				bs.bpb.sectors_per_cluster <= 128)
+			{
+				ntfs_cluster_size =
+					((u32) ntfs_sector_size) *
+					bs.bpb.sectors_per_cluster;
+			}
+			else {
+				fprintf(stderr, "Invalid number of sectors per "
+					"cluster in the NTFS boot sector: %u\n",
+					bs.bpb.sectors_per_cluster);
+				exit(1);
+			}
+
+			if (ntfs_cluster_size > NTFS_MAX_CLUSTER_SIZE) {
+				fprintf(stderr, "Invalid cluster size for an "
+					"NTFS volume: %lu\n",
+					(unsigned long) ntfs_cluster_size);
+				exit(1);
+			}
+
 			new_sectors_per_cluster =
 				ntfs_cluster_size / sector_size;
 			new_hidden_sectors =
@@ -2895,7 +2967,7 @@ int main(int argc, char **argv)
 		mount_volume(0 /*NTFS_MNT_NOATIME*/);
 	}
 
-	free(lcn_bitmap.bm);
+	ntfs_free(lcn_bitmap.bm);
 	setup_lcn_bitmap();
 	memset(&image, 0, sizeof(image));
 	backup_clusters.image = &image;
@@ -2923,6 +2995,9 @@ int main(int argc, char **argv)
 	else
 		fsync_clone(fd_out);
 	ntfs_umount(vol,FALSE);
-	free(lcn_bitmap.bm);
+	/* Cppcheck reports a false positive here and doesn't understand that
+	 * 'setup_lcn_bitmap' allocates memory after the last call to 'free'. */
+	/* cppcheck-suppress [doubleFree] */
+	ntfs_free(lcn_bitmap.bm);
 	return (0);
 }

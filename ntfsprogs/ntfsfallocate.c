@@ -411,7 +411,8 @@ static runlist_element *ntfs_save_rl(runlist_element *rl)
 	if (rl) {
 		while (rl[n].length)
 			n++;
-		save = (runlist_element*)malloc((n + 1)*sizeof(runlist_element));
+		save = (runlist_element*)ntfs_malloc(
+				(n + 1) * sizeof(runlist_element));
 		if (save) {
 			memcpy(save, rl, (n + 1)*sizeof(runlist_element));
 		}
@@ -461,22 +462,22 @@ static void ntfs_restore_rl(ntfs_attr *na, runlist_element *oldrl)
 		if (brl->lcn != LCN_HOLE) {
 // TODO improve by examining both list in parallel
 		/* Find the holes in the good runlist which overlap */
-			for (grl=oldrl; grl->length
-			   && (grl->vcn<=(brl->vcn+brl->length)); grl++) {
+			for (grl = oldrl; grl->length
+			   && (grl->vcn <= (brl->vcn + brl->length)); grl++) {
 				if (grl->lcn == LCN_HOLE) {
 					free_common(vol, brl, brl->length, grl,
 						grl->length);
 				}
 			}
 			/* Free allocations beyond the end of good runlist */
-			if (grl && !grl->length
+			if (!grl->length
 			    && ((brl->vcn + brl->length) > grl->vcn)) {
 				free_common(vol, brl, brl->length, grl,
 					brl->vcn + brl->length - grl->vcn);
 			}
 		}
 	}
-	free(na->rl);
+	ntfs_free(na->rl);
 	na->rl = oldrl;
 	if (ntfs_attr_update_mapping_pairs(na, 0)) {
 		ntfs_log_error("Failed to restore the original runlist\n");
@@ -499,7 +500,7 @@ static int ntfs_inner_zero(ntfs_attr *na, runlist_element *rl)
 
 	err = 0;
 	vol = na->ni->vol;
-	buf = (char*)malloc(vol->cluster_size);
+	buf = (char*)ntfs_malloc(vol->cluster_size);
 	if (buf) {
 		memset(buf, 0, vol->cluster_size);
 		zrl = rl;
@@ -524,7 +525,7 @@ static int ntfs_inner_zero(ntfs_attr *na, runlist_element *rl)
 			zrl++;
 			pos = zrl->vcn << vol->cluster_size_bits;
 		}
-		free(buf);
+		ntfs_free(buf);
 	} else {
 		ntfs_log_error("Failed to allocate memory\n");
 		errno = ENOSPC;
@@ -790,10 +791,13 @@ static int ntfs_fallocate(ntfs_inode *ni, s64 alloc_offs, s64 alloc_len)
 						ni->allocated_size
 							= allocated_size;
 						ni->data_size = data_size;
-						ntfs_restore_rl(na, oldrl);
+						if (oldrl) {
+							ntfs_restore_rl(na,
+								oldrl);
+						}
 						errno = save_errno;
 					} else {
-						free(oldrl);
+						ntfs_free(oldrl);
 	/* Mark file name dirty, to update the sizes in directories */
 						NInoFileNameSetDirty(ni);
 						NInoSetDirty(ni);
@@ -871,7 +875,7 @@ int main(int argc, char **argv)
 	unix_name = ntfs_utils_unix_path(file_name);
 	if (unix_name) {
 		ni = ntfs_pathname_to_inode(vol, NULL, unix_name);
-		free(unix_name);
+		ntfs_free(unix_name);
 	} else
 		ni = (ntfs_inode*)NULL;
 #else

@@ -685,12 +685,12 @@ static char *unixname(const char *name)
 {
 	char *uname;
 
-	uname = (char*)malloc(strlen(name) + 1);
+	uname = (char*)ntfs_malloc(strlen(name) + 1);
 	if (uname) {
 		strcpy(uname, name);
 		if (cleanpath(uname)) {
 			fprintf(stderr,"Bad path %s\n",name);
-			free(uname);
+			ntfs_free(uname);
 			uname = (char*)NULL;
 		}
 	}
@@ -703,10 +703,10 @@ static char *unixname(const char *name)
  *		Extract small or big endian data from an array of bytes
  */
 
-static unsigned int get2l(const char *attr, int p)
+static u16 get2l(const char *attr, int p)
 {
 	int i;
-	unsigned int v;
+	u16 v;
 
 	v = 0;
 	for (i=0; i<2; i++)
@@ -714,10 +714,10 @@ static unsigned int get2l(const char *attr, int p)
 	return (v);
 }
 
-static unsigned long get4l(const char *attr, int p)
+static u32 get4l(const char *attr, int p)
 {
 	int i;
-	unsigned long v;
+	u32 v;
 
 	v = 0;
 	for (i=0; i<4; i++)
@@ -751,7 +751,7 @@ static u64 get8l(const char *attr, int p)
  *		Set small or big endian data into an array of bytes
  */
 
-static void set2l(char *p, unsigned int v)
+static void set2l(char *p, u16 v)
 {
 	int i;
 
@@ -759,7 +759,7 @@ static void set2l(char *p, unsigned int v)
 		p[i] = ((v >> 8*i) & 255);
 }
 
-static void set4l(char *p, unsigned long v)
+static void set4l(char *p, u32 v)
 {
 	int i;
 
@@ -870,14 +870,14 @@ static void printname(FILE *file, const char *name)
 	char *wname;
 	char *p;
 
-	wname = (char*)malloc(strlen(name) + 1);
+	wname = (char*)ntfs_malloc(strlen(name) + 1);
 	if (wname) {
 		strcpy(wname, name);
 		for (p=wname; *p; p++)
 			if (*p == '/')
 				*p = '\\';
 		fprintf(file,"%s", wname);
-		free(wname);
+		ntfs_free(wname);
 	}
 #else /* HAVE_WINDOWS_H */
 	fprintf(file,"%s",name);
@@ -954,7 +954,7 @@ static BOOL guess_dir(const char *attr)
  *   See http://msdn2.microsoft.com/en-us/library/aa379649.aspx
  */
 
-static void showsid(const char *attr, int off, const char *prefix, int level)
+static void showsid(const char *attr, u32 off, const char *prefix, int level)
 {
 	int cnt;
 	int i;
@@ -1110,21 +1110,23 @@ static void showsid(const char *attr, int off, const char *prefix, int level)
 	}
 	if (!known)
 		printf("%*cUnknown SID\n",-level,marker);
-	printf("%*c%shex S-%x-",-level,marker,prefix,attr[off] & 255);
+	printf("%*c%shex S-%x-",
+		-level, marker, prefix, (unsigned int) (attr[off] & 255));
 	printf("%llx",(long long)auth);
 	for (i=0; i<cnt; i++)
-		printf("-%lx",get4l(attr,off+8+4*i));
+		printf("-%lx", (unsigned long)get4l(attr, off + 8 + 4*i));
 	printf("\n");
-	printf("%*c%sdec S-%u-",-level,marker,prefix,attr[off] & 255);
-	printf("%llu",(long long)auth);
+	printf("%*c%sdec S-%u-",
+		-level, marker, prefix, (unsigned int) (attr[off] & 255));
+	printf("%llu", (unsigned long long) auth);
 	for (i=0; i<cnt; i++)
-		printf("-%lu",get4l(attr,off+8+4*i));
+		printf("-%lu", (unsigned long)get4l(attr, off + 8 + 4*i));
 	printf("\n");
 }
 
 static void showusid(const char *attr, int level)
 {
-	int off;
+	u32 off;
 	char marker;
 
 	if (cmd == CMD_BACKUP)
@@ -1209,9 +1211,10 @@ static void showownership(const char *attr)
 				printf("# %s S-%d-",prefix,sid[0] & 255);
 			else
 				printf("%s S-%d-",prefix,sid[0] & 255);
-			printf("%llu",(long long)auth);
+			printf("%llu", (unsigned long long) auth);
 			for (i=0; i<cnt; i++)
-				printf("-%lu",get4l(sid,8+4*i));
+				printf("-%lu",
+					(unsigned long)get4l(sid, 8 + 4*i));
 #ifdef HAVE_WINDOWS_H
 			memcpy(sidcopy,sid,ntfs_sid_size((const SID*)sid));
 			accountsz = ACCOUNTSIZE;
@@ -1744,7 +1747,8 @@ static void newblock(s32 key)
 
 	if ((key > 0) && (key < MAXSECURID) && !securdata[key >> SECBLKSZ]) {
 		securdata[key >> SECBLKSZ] =
-			(struct SECURITY_DATA*)malloc((1 << SECBLKSZ)*sizeof(struct SECURITY_DATA));
+			(struct SECURITY_DATA*)ntfs_malloc(
+				(1 << SECBLKSZ) * sizeof(struct SECURITY_DATA));
 		if (securdata[key >> SECBLKSZ])
 			for (i=0; i<(1 << SECBLKSZ); i++) {
 				psecurdata = &securdata[key >> SECBLKSZ][i];
@@ -1766,9 +1770,9 @@ static void freeblocks(void)
 			for (j=0; j<(1 << SECBLKSZ); j++) {
 				psecurdata = &securdata[i][j];
 				if (psecurdata->attr)
-					free(psecurdata->attr);
+					ntfs_free(psecurdata->attr);
 			}
-			free(securdata[i]);
+			ntfs_free(securdata[i]);
 		}
 }
 
@@ -1776,7 +1780,7 @@ static void freeblocks(void)
  *		Basic read from a user mapping file (Win32)
  */
 
-static int basicread(void *fileid, char *buf, size_t size,
+static ssize_t basicread(void *fileid, char *buf, size_t size,
 		off_t pos __attribute__((unused)))
 {
 	return (read(*(int*)fileid, buf, size));
@@ -1788,7 +1792,7 @@ static int basicread(void *fileid, char *buf, size_t size,
  *		Read a dummy mapping file for tests
  */
 
-static int dummyread(void *fileid  __attribute__((unused)),
+static ssize_t dummyread(void *fileid  __attribute__((unused)),
 		char *buf, size_t size, off_t pos)
 {
 	size_t sz;
@@ -1826,9 +1830,12 @@ static int do_default_mapping(struct MAPPING *mapping[],
 	sid = (SID*)ntfs_malloc(sidsz);
 	if (sid) {
 		memcpy(sid,usid,sidsz);
-		usermapping = (struct MAPPING*)ntfs_malloc(sizeof(struct MAPPING));
+		usermapping =
+			(struct MAPPING*)ntfs_malloc(sizeof(struct MAPPING));
 		if (usermapping) {
-			groupmapping = (struct MAPPING*)ntfs_malloc(sizeof(struct MAPPING));
+			groupmapping =
+				(struct MAPPING*)ntfs_malloc(
+					sizeof(struct MAPPING));
 			if (groupmapping) {
 				usermapping->sid = sid;
 				usermapping->xid = 0;
@@ -1905,7 +1912,7 @@ static int local_build_mapping(struct MAPPING *mapping[], const char *usermap_pa
 		fd = open(mapfile,O_RDONLY);
 #else /* HAVE_WINDOWS_H */
 		fd = 0;
-		mapfile = (char*)malloc(MAXFILENAME);
+		mapfile = (char*)ntfs_malloc(MAXFILENAME);
 		if (mapfile) {
 			/* build a full path to locate the mapping file */
 /*
@@ -1930,7 +1937,7 @@ static int local_build_mapping(struct MAPPING *mapping[], const char *usermap_pa
 							p = (char*)NULL;
 					}
 				} while ((fd <= 0) && p);
-			free(mapfile);
+			ntfs_free(mapfile);
 			if (!p) {
 				printf("** Could not find the user mapping file\n");
 				if (usermap_path[0] != '/')
@@ -1956,12 +1963,13 @@ static int local_build_mapping(struct MAPPING *mapping[], const char *usermap_pa
 			mapping[MAPUSERS] = usermapping;
 			mapping[MAPGROUPS] = groupmapping;
 		} else
-			ntfs_log_error("There were no valid user or no valid group\n");
+			ntfs_log_error("No valid user or group mappings "
+				"found.\n");
 		/* now we can free the memory copy of input text */
 		/* and rely on internal representation */
 		while (firstitem) {
 			item = firstitem->next;
-			free(firstitem);
+			ntfs_free(firstitem);
 			firstitem = item;
 		}
 	} else {
@@ -2145,7 +2153,7 @@ static void showhex(FILE *fd)
 				pxdesc = linux_permissions_posix(attr,isdir);
 				if (pxdesc) {
 					showposix(pxdesc);
-					free(pxdesc);
+					ntfs_free(pxdesc);
 				}
 			}
 #endif /* POSIXACLS */
@@ -2218,7 +2226,7 @@ static BOOL applyattr(const char *fullname, const char *attr,
 
 	if (withattr) {
 		if (psecurdata) {
-			newattr = (char*)malloc(ntfs_attr_size(attr));
+			newattr = (char*)ntfs_malloc(ntfs_attr_size(attr));
 			if (newattr) {
 				memcpy(newattr,attr,ntfs_attr_size(attr));
 				psecurdata->attr = newattr;
@@ -2581,7 +2589,7 @@ static void tryposix(struct POSIX_SECURITY *pxdesc)
 		newpxdesc = ntfs_merge_descr_posix(pxdesc, oldpxdesc);
 		if (!newpxdesc)
 			newpxdesc = pxdesc;
-		free(oldpxdesc);
+		ntfs_free(oldpxdesc);
 		if (opt_v) {
 			printf("merged descriptors :\n");
 			showposix(newpxdesc);
@@ -2604,9 +2612,11 @@ static void tryposix(struct POSIX_SECURITY *pxdesc)
 			printf("Interpreted back Posix descriptor :\n");
 			newpxdesc = linux_permissions_posix(attr,isdir);
 			showposix(newpxdesc);
-			free(newpxdesc);
+			ntfs_free(newpxdesc);
 		}
-		if (oldattr) free(oldattr);
+		if (oldattr) {
+			ntfs_free(oldattr);
+		}
 		oldattr = attr;
 	}
 }
@@ -2617,7 +2627,7 @@ static void tryposix(struct POSIX_SECURITY *pxdesc)
 
 /*
  *		Build a dummy security descriptor
- *	returns descriptor in allocated memory, must free() after use
+ *	returns descriptor in allocated memory, must ntfs_free() after use
  */
 
 static char *build_dummy_descr(BOOL isdir __attribute__((unused)),
@@ -2730,7 +2740,7 @@ static char *build_dummy_descr(BOOL isdir __attribute__((unused)),
 			pnhead->dacl = cpu_to_le32(0);
 		if (!ntfs_valid_descr(attr,pos+usidsz+gsidsz)) {
 			printf("** Bad sample descriptor\n");
-			free(attr);
+			ntfs_free(attr);
 			attr = (char*)NULL;
 			errors++;
 		}
@@ -2980,8 +2990,8 @@ static void check_samples(void)
 				showposix(pxdesc);
 			errors++;
 		}
-		free(descr);
-		free(pxdesc);
+		ntfs_free(descr);
+		ntfs_free(pxdesc);
 	}
 
 #endif /* POSIXACLS */
@@ -3148,11 +3158,11 @@ static void check_samples(void)
 						showall(descr,0);
 						showposix(pxdesc);
 					}
-					free(pxdesc);
+					ntfs_free(pxdesc);
 				}
 #endif /* POSIXACLS */
 			}
-		free(descr);
+		ntfs_free(descr);
 		}
 	}
 }
@@ -3250,18 +3260,18 @@ static void basictest(int kind, BOOL isdir, const SID *owner, const SID *group)
 					if (gotback != perm)
 						err = ERRAM;
 					else
-						free(pxattr);
+						ntfs_free(pxattr);
 				} else
 					err = ERRPA;
-				free(attr);
+				ntfs_free(attr);
 			}
-			free(pxdesc);
+			ntfs_free(pxdesc);
 #else /* POSIXACLS */
 			gotback = linux_permissions(attr, isdir);
 			if (gotback != perm)
 				err = ERRAM;
 			else
-				free(attr);
+				ntfs_free(attr);
 #endif /* POSIXACLS */
 		} else
 			err = ERRMA;
@@ -3321,15 +3331,16 @@ static void basictest(int kind, BOOL isdir, const SID *owner, const SID *group)
 				showsacl(attr,isdir,4);
 			}
 			errors++;
-			free(attr);
+			ntfs_free(attr);
 			break;
 		default :
 			break;
 		}
 	}
 	printf("%lu ACLs built from mode, %lu ACE built, mean count %lu.%02lu\n",
-		(unsigned long)count,(unsigned long)acecount,
-		(unsigned long)acecount/count,acecount*100L/count%100L);
+		(unsigned long) count, (unsigned long) acecount,
+		(unsigned long) (acecount / count),
+		(unsigned long) (acecount * 100UL / count % 100UL));
 	if (acecount != expectcnt[kind]) {
 		printf("** Error : ACE count %lu instead of %lu\n",
 			(unsigned long)acecount,
@@ -3342,9 +3353,12 @@ static void basictest(int kind, BOOL isdir, const SID *owner, const SID *group)
 		errors++;
 	}
 #if POSIXACLS
-	printf("%lu ACLs built from Posix ACLs, %lu ACE built, mean count %lu.%02lu\n",
-		(unsigned long)pxcount,(unsigned long)pxacecount,
-		(unsigned long)pxacecount/pxcount,pxacecount*100L/pxcount%100L);
+	printf("%lu ACLs built from Posix ACLs, %lu ACE built, mean count "
+		"%lu.%02lu\n",
+		(unsigned long) pxcount,
+		(unsigned long) pxacecount,
+		(unsigned long) (pxacecount / pxcount),
+		(unsigned long) (pxacecount * 100L / pxcount % 100L));
 	if (pxacecount != expectcnt[kind]) {
 		printf("** Error : ACE count %lu instead of %lu\n",
 			(unsigned long)pxacecount,
@@ -3539,7 +3553,7 @@ static void posixtest(int kind, BOOL isdir,
 					printf("Got back an invalid Posix ACL\n");
 					errors++;
 				}
-				free(gotback);
+				ntfs_free(gotback);
 			} else {
 				printf("Could not get Posix ACL back\n");
 				errors++;
@@ -3562,11 +3576,13 @@ static void posixtest(int kind, BOOL isdir,
 			errors++;
 		}
 		if (pxattr)
-			free(pxattr);
+			ntfs_free(pxattr);
 	}
 	printf("%lu ACLs built from Posix ACLs, %lu ACE built, mean count %lu.%02lu\n",
-		(unsigned long)count,(unsigned long)acecount,
-		(unsigned long)acecount/count,acecount*100L/count%100L);
+		(unsigned long) count,
+		(unsigned long) acecount,
+		(unsigned long) (acecount / count),
+		(unsigned long) (acecount * 100L / count % 100L));
 	if (acecount != expectcnt[kind]) {
 		printf("** Error ! expected ACE count %lu\n",
 			(unsigned long)expectcnt[kind]);
@@ -3655,8 +3671,8 @@ static void selftests(void)
 static unsigned int getfull(char *attr, const char *fullname)
 {
 	static char part[MAXATTRSZ];
-	BIGSID ownsid;
-	int xowner;
+	BIGSID ownsid = { 0 };
+	u32 xowner;
 	int ownersz;
 	u16 ownerfl;
 	u32 attrsz;
@@ -3669,7 +3685,7 @@ static unsigned int getfull(char *attr, const char *fullname)
 	if (ntfs_get_file_security(ntfs_context,fullname,
 				OWNER_SECURITY_INFORMATION,
 				(char*)part,MAXATTRSZ,&partsz)) {
-		xowner = get4l(part,4);
+		xowner = get4l(part, 4);
 		if (xowner) {
 			ownerfl = get2l(part,2);
 			ownersz = ntfs_sid_size((SID*)&part[xowner]);
@@ -3841,11 +3857,11 @@ static BOOL setfull_posix(const char *fullname, const struct POSIX_SECURITY *pxd
 					newpxdesc = oldpxdesc;
 				else {
 					newpxdesc = (struct POSIX_SECURITY*)NULL;
-					free(oldpxdesc);
+					ntfs_free(oldpxdesc);
 				}
 			} else {
 				newpxdesc = ntfs_merge_descr_posix(pxdesc, oldpxdesc);
-				free(oldpxdesc);
+				ntfs_free(oldpxdesc);
 			}
 			if (opt_v) {
 				printf("New Posix ACL :\n");
@@ -3872,7 +3888,7 @@ static BOOL setfull_posix(const char *fullname, const struct POSIX_SECURITY *pxd
 				newattr = ntfs_build_descr_posix(
 					context.mapping,
 					newpxdesc,isdir,usid,gsid);
-			free(newpxdesc);
+			ntfs_free(newpxdesc);
 		} else
 			newattr = (char*)NULL;
 		if (newattr) {
@@ -3903,10 +3919,10 @@ struct POSIX_SECURITY *interp;
 printf("Reinterpreted new Posix :\n");
 interp = linux_permissions_posix(newattr,isdir);
 showposix(interp);
-free(interp);
+ntfs_free(interp);
 }
 */
-			free(newattr);
+			ntfs_free(newattr);
 		} else
 			err = TRUE;
 	} else
@@ -3969,7 +3985,7 @@ static BOOL setfull(const char *fullname, int mode, BOOL isdir)
 				| OWNER_SECURITY_INFORMATION,
 					newattr))
 				err = TRUE;
-			free(newattr);
+			ntfs_free(newattr);
 		}
 
 	} else
@@ -4018,22 +4034,28 @@ static BOOL proposal(const char *name, const char *attr)
 			printf("%d::",uid);
 		else
 			printf("user::");
-		printf("S-%d-%llu",attr[uoff] & 255,(long long)uauth);
+		printf("S-%d-%llu",
+			attr[uoff] & 255, (unsigned long long) uauth);
 		for (i=0; i<ucnt; i++)
-			printf("-%lu",get4l(attr,uoff+8+4*i));
+			printf("-%lu",
+				(unsigned long)get4l(attr, uoff + 8 + 4*i));
 		printf("\n");
 		if (gid)
 			printf(":%d:",gid);
 		else
 			printf(":group:");
-		printf("S-%d-%llu",attr[goff] & 255,(long long)gauth);
+		printf("S-%d-%llu",
+			attr[goff] & 255, (unsigned long long) gauth);
 		for (i=0; i<gcnt; i++)
-			printf("-%lu",get4l(attr,goff+8+4*i));
+			printf("-%lu",
+				(unsigned long)get4l(attr, goff + 8 + 4*i));
 		printf("\n");
 			/* generic rule, based on group */
-		printf("::S-%d-%llu",attr[goff] & 255,(long long)gauth);
+		printf("::S-%d-%llu",
+			attr[goff] & 255, (unsigned long long) gauth);
 		for (i=0; i<gcnt-1; i++)
-			printf("-%lu",get4l(attr,goff+8+4*i));
+			printf("-%lu",
+				(unsigned long)get4l(attr, goff + 8 + 4*i));
 		printf("-10000\n");
 		printf("# -------------------- cut here -------------------\n");
 		if (!uid || !gid) {
@@ -4184,7 +4206,7 @@ static void showfull(const char *fullname, BOOL isdir)
 			}
 			if (((cmd == CMD_AUDIT) || (cmd == CMD_BACKUP))
 			    && opt_v && psecurdata) {
-				newattr = (char*)malloc(attrsz);
+				newattr = (char*)ntfs_malloc(attrsz);
 				printf("# %s ",(isdir ? "Directory" : "File"));
 				printname(stdout, fullname);
 				printf(" hash 0x%lx\n",
@@ -4245,7 +4267,7 @@ static void showfull(const char *fullname, BOOL isdir)
 							| POSIX_ACL_GROUP
 							| POSIX_ACL_MASK))))
 						showposix(pxdesc);
-					free(pxdesc);
+					ntfs_free(pxdesc);
 				}
 #endif /* POSIXACLS */
 				if ((opt_r || (cmd == CMD_BACKUP))
@@ -4299,7 +4321,7 @@ static void showfull(const char *fullname, BOOL isdir)
 			printf("   (Failed)\n");
 			printf("** Could not get security data of ");
 			printname(stdout, fullname);
-			printf(", partsz %d\n", partsz);
+			printf(", partsz %lu\n", (unsigned long) partsz);
 			printerror(stdout);
 			errors++;
 		}
@@ -4329,7 +4351,7 @@ static BOOL recurseshow(const char *path)
 			current = dircontext.head;
 			if (recurseshow(current->name)) err = TRUE;
 			dircontext.head = dircontext.head->next;
-			free(current);
+			ntfs_free(current);
 		}
 	} else
 		if (errno == ENOTDIR) {
@@ -4397,7 +4419,7 @@ static BOOL showmounted(const char *fullname)
 	struct POSIX_SECURITY *pxdesc;
 #endif /* POSIXACLS */
 	BOOL mapped;
-	int attrsz;
+	ssize_t attrsz;
 	int mode;
 	uid_t uid;
 	gid_t gid;
@@ -4414,18 +4436,19 @@ static BOOL showmounted(const char *fullname)
 		printf("\n");
 
 		attrsz = ntfs_getxattr(fullname,"system.ntfs_acl",attr,MAXATTRSZ);
-		if (attrsz > 0) {
+		if ((size_t)attrsz < INT_MAX) {
 			if (opt_v) {
-				hexdump(attr,attrsz,8);
+				hexdump(attr, (int)attrsz, 8);
 				printf("Computed hash : 0x%08lx\n",
-					(unsigned long)hash((le32*)attr,attrsz));
+					(unsigned long)hash((le32*)attr,
+						(int)attrsz));
 			}
 			if (ntfs_getxattr(fullname,"system.ntfs_attrib",&attrib,4) != 4) {
 				printf("** Could not get file attrib\n");
 				errors++;
 			} else
 				printf("Windows attrib : 0x%x\n",(int)attrib);
-			if (ntfs_valid_descr(attr,attrsz)) {
+			if (ntfs_valid_descr(attr, (int)attrsz)) {
 				mapped = !local_build_mapping(context.mapping,fullname);
 #if POSIXACLS
 				if (mapped) {
@@ -4469,7 +4492,7 @@ static BOOL showmounted(const char *fullname)
 							| POSIX_ACL_GROUP
 							| POSIX_ACL_MASK))))
 						showposix(pxdesc);
-					free(pxdesc);
+					ntfs_free(pxdesc);
 				}
 				if (mapped)
 					ntfs_free_mapping(context.mapping);
@@ -4494,7 +4517,7 @@ static BOOL processmounted(const char *fullname)
 
 	static char attr[MAXATTRSZ];
 	struct stat st;
-	int attrsz;
+	ssize_t attrsz;
 	BOOL err;
 
 	err = FALSE;
@@ -4503,13 +4526,14 @@ static BOOL processmounted(const char *fullname)
 	else
 	if (!stat(fullname,&st)) {
 		attrsz = ntfs_getxattr(fullname,"system.ntfs_acl",attr,MAXATTRSZ);
-		if (attrsz > 0) {
+		if ((size_t)attrsz < INT_MAX) {
 			if (opt_v) {
-				hexdump(attr,attrsz,8);
+				hexdump(attr, (int)attrsz, 8);
 				printf("Computed hash : 0x%08lx\n",
-					(unsigned long)hash((le32*)attr,attrsz));
+					(unsigned long)hash((le32*)attr,
+						(int)attrsz));
 			}
-			if (ntfs_valid_descr(attr,attrsz)) {
+			if (ntfs_valid_descr(attr, (int)attrsz)) {
 				err = proposal(fullname, attr);
 			} else {
 				printf("*** Descriptor fails sanity check\n");
@@ -4568,7 +4592,7 @@ static BOOL recurseset_posix(const char *path, const struct POSIX_SECURITY *pxde
 				current = dircontext.head;
 				recurseset_posix(current->name,pxdesc);
 				dircontext.head = dircontext.head->next;
-				free(current);
+				ntfs_free(current);
 			}
 		}
 	} else
@@ -4612,7 +4636,7 @@ static BOOL recurseset(const char *path, int mode)
 			current = dircontext.head;
 			recurseset(current->name,mode);
 			dircontext.head = dircontext.head->next;
-			free(current);
+			ntfs_free(current);
 		}
 	} else
 		if (errno == ENOTDIR)
@@ -4698,7 +4722,7 @@ static int callback(void *ctx, const ntfschar *ntfsname,
 		|| (ntfsname[0] != const_cpu_to_le16('.'))
 		|| ((length > 1)
 		    && (ntfsname[1] != const_cpu_to_le16('.'))))) {
-		linkage = (struct LINK*)malloc(sizeof(struct LINK)
+		linkage = (struct LINK*)ntfs_malloc(sizeof(struct LINK)
 				+ strlen(dircontext->dir)
 				+ size + 2);
 		if (linkage) {
@@ -4778,15 +4802,29 @@ static BOOL listfiles(const char *volume, const char *root)
 				err = recurseshow(root);
 				printf("Summary\n");
 				count = 0;
-				for (i=0; i<(MAXSECURID + (1 << SECBLKSZ) - 1)/(1 << SECBLKSZ); i++)
-					if (securdata[i])
-						for (j=0; j<(1 << SECBLKSZ); j++)
-							if (securdata[i][j].filecount) {
-								printf("Key 0x%x : %d files, mode 0%03o\n",
-									i*(1 << SECBLKSZ)+j,securdata[i][j].filecount,
-									securdata[i][j].mode);
-								count++;
-							}
+				for (i = 0;
+					i < (MAXSECURID + (1 << SECBLKSZ) - 1) /
+					(1 << SECBLKSZ); i++)
+				{
+					if (!securdata[i]) {
+						continue;
+					}
+
+					for (j = 0; j < (1 << SECBLKSZ); j++) {
+						if (!securdata[i][j].filecount)
+						{
+							continue;
+						}
+
+						printf("Key 0x%x : %u files, "
+							"mode 0%03o\n",
+							i * (1 << SECBLKSZ) + j,
+							securdata[i][j].
+							filecount,
+							securdata[i][j].mode);
+						count++;
+					}
+				}
 				printf("%d security keys\n",count);
 			} else
 				err = singleshow(root);
@@ -5043,7 +5081,8 @@ static int audit_sds(BOOL second)
 				size = ntfs_read_sds(ntfs_context,
 					(char*)&attr[20],entryalsz,offset + 20);
 				if (opt_v)
-					printf("\nAt offset 0x%lx got %lu bytes\n",(long)offset,(long)size);
+					printf("\nAt offset 0x%x got %d "
+						"bytes\n", offset, size);
 			} else {
 				printf("** Security attribute is too long (%ld bytes) - stopping\n",
 					(long)entryalsz);
@@ -5053,7 +5092,8 @@ static int audit_sds(BOOL second)
 				done = TRUE;
 			else {
 				if (opt_v) {
-					printf("Entry size %d bytes\n",entrysz);
+					printf("Entry size %u bytes\n",
+						entrysz);
 					hexdump(&attr[20],size,8);
 				}
 
@@ -5630,8 +5670,9 @@ static struct POSIX_SECURITY *encode_posix_acl(const char *str)
 		acccnt++;
 	if (defcnt && !dmask)
 		defcnt++;
-	pxdesc = (struct POSIX_SECURITY*)malloc(sizeof(struct POSIX_SECURITY)
-				+ (acccnt + defcnt)*sizeof(struct POSIX_ACE));
+	pxdesc = (struct POSIX_SECURITY*)ntfs_malloc(
+			sizeof(struct POSIX_SECURITY) +
+			(acccnt + defcnt) * sizeof(struct POSIX_ACE));
 	if (pxdesc) {
 		pxdesc->acccnt = acccnt;
 		pxdesc->firstdef = acccnt;
@@ -5860,7 +5901,7 @@ showposix(pxdesc);
 				fprintf(stderr,"User, group or other permissions missing\n");
 			else
 				fprintf(stderr,"Bad ACL description\n");
-			free(pxdesc);
+			ntfs_free(pxdesc);
 			pxdesc = (struct POSIX_SECURITY*)NULL;
 		} else
 			if (opt_v >= 2) {
@@ -5912,7 +5953,7 @@ static BOOL setperms(const char *volume, const char *perms, const char *base)
 				fprintf(stderr,"Could not open security API\n");
 			cmderr = TRUE;
 		}
-		free(pxdesc);
+		ntfs_free(pxdesc);
 	} else
 		cmderr = TRUE;
 #else /* POSIXACLS */
@@ -6077,7 +6118,7 @@ static BOOL splitarg(char **split, const char *arg)
 			curdir[3] = 0;
 			lthd = 3;
 		}
-		volume = (char*)malloc(4);
+		volume = (char*)ntfs_malloc(4);
 		if (volume) {
 			if (withvol)
 				volume[0] = arg[0];
@@ -6085,7 +6126,7 @@ static BOOL splitarg(char **split, const char *arg)
 				volume[0] = curdir[0];
 			volume[1] = ':';
 			volume[2] = 0;
-			filename = (char*)malloc(strlen(arg) + lthd + 2);
+			filename = (char*)ntfs_malloc(strlen(arg) + lthd + 2);
 			if (filename) {
 				if (withfullpath) {
 					if (withvol)
@@ -6109,7 +6150,7 @@ static BOOL splitarg(char **split, const char *arg)
 					fprintf(stderr,"Bad path %s\n", arg);
 				}
 			} else
-				free(volume);
+				ntfs_free(volume);
 		}
 	}
 	return (err);
@@ -6444,11 +6485,11 @@ int main(int argc, char *argv[])
 				fprintf(stderr,"No errors were found\n");
 		}
 		if (split[0])
-			free(split[0]);
+			ntfs_free(split[0]);
 		if (split[1])
-			free(split[1]);
+			ntfs_free(split[1]);
 		if (uname)
-			free(uname);
+			ntfs_free(uname);
 		freeblocks();
 	} else
 		usage();

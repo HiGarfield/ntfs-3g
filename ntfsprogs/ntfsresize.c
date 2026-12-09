@@ -337,6 +337,12 @@ static void perr_exit(const char *fmt, ...)
 __attribute__((noreturn))
 static void usage(int ret)
 {
+#ifdef DEBUG
+#define DEBUG_HELP_MESSAGE \
+		"    -d, --debug            Show debug information\n"
+#else
+#define DEBUG_HELP_MESSAGE ""
+#endif
 
 	printf("\nUsage: %s [OPTIONS] DEVICE\n"
 		"    Resize an NTFS volume non-destructively, safely move any data if needed.\n"
@@ -356,9 +362,7 @@ static void usage(int ret)
 		"    -v, --verbose          More output\n"
 		"    -V, --version          Display version information\n"
 		"    -h, --help             Display this help\n"
-#ifdef DEBUG
-		"    -d, --debug            Show debug information\n"
-#endif
+		DEBUG_HELP_MESSAGE
 		"\n"
 		"    The options -i and -x are exclusive of option -s, and -m is exclusive\n"
 		"    of option -x. If options -i, -m, -s and -x are are all omitted\n"
@@ -367,6 +371,7 @@ static void usage(int ret)
 	printf("%s%s", ntfs_bugs, ntfs_home);
 	printf("Ntfsresize FAQ: http://linux-ntfs.sourceforge.net/info/ntfsresize.html\n");
 	exit(ret);
+#undef DEBUG_HELP_MESSAGE
 }
 
 /**
@@ -889,7 +894,7 @@ static void build_lcn_usage_bitmap(ntfs_volume *vol, ntfsck_t *fsck)
 		}
 		fsck->inuse += lcn_length;
 	}
-	free(rl);
+	ntfs_free(rl);
 }
 
 
@@ -1123,7 +1128,7 @@ static void build_resize_constraints(ntfs_resize_t *resize)
 		if (resize->shrink)
 			collect_relocation_info(resize, rl + i);
 	}
-	free(rl);
+	ntfs_free(rl);
 }
 
 static void resize_constraints_by_attributes(ntfs_resize_t *resize)
@@ -1229,7 +1234,7 @@ static int replace_runlist(ntfs_attr *na, const runlist_element *reprl,
 	while (reprl[newcnt].length)
 		newcnt++;
 	newsize = ((oldcnt + newcnt)*sizeof(runlist_element) + 4095) & -4096;
-	newrl = (runlist_element*)malloc(newsize);
+	newrl = (runlist_element*)ntfs_malloc(newsize);
 	if (newrl) {
 		/* copy old runs until reaching replaced ones */
 		pnew = newrl;
@@ -1282,7 +1287,7 @@ static int replace_runlist(ntfs_attr *na, const runlist_element *reprl,
 		/* the terminator is same as the old one */
 		*pnew = *pold;
 		/* deallocate the old runlist and replace */
-		free(na->rl);
+		ntfs_free(na->rl);
 		na->rl = newrl;
 		r = 0;
 	}
@@ -1513,18 +1518,18 @@ static void delayed_updates(ntfs_resize_t *resize)
 		}
 		resize->delayed_runlists = resize->delayed_runlists->next;
 		if (delayed->attr_name)
-			free(delayed->attr_name);
-		free(delayed->head_rl);
-		free(delayed);
+			ntfs_free(delayed->attr_name);
+		ntfs_free(delayed->head_rl);
+		ntfs_free(delayed);
 	}
 	if (opt.ro_flag && delayed_mft_data) {
 		/* in "no action" mode, check updating the MFT runlist now */
 		expand_attribute_runlist(resize->vol, delayed_mft_data);
 		resize->mirr_from = MIRR_MFT;
 		if (delayed_mft_data->attr_name)
-			free(delayed_mft_data->attr_name);
-		free(delayed_mft_data->head_rl);
-		free(delayed_mft_data);
+			ntfs_free(delayed_mft_data->attr_name);
+		ntfs_free(delayed_mft_data->head_rl);
+		ntfs_free(delayed_mft_data);
 	}
 	/* Beware of MFT fragmentation when the target size is too small */
 	nr_extents = resize->vol->mft_ni->nr_extents;
@@ -1688,7 +1693,7 @@ static int replace_attribute_runlist(ntfs_resize_t *resize, runlist *rl)
 
 		memmove((u8*)a + le16_to_cpu(a->mapping_pairs_offset), mp, mp_size);
 
-		free(mp);
+		ntfs_free(mp);
 	}
 	return (must_delay);
 }
@@ -1802,7 +1807,7 @@ static runlist *alloc_cluster(struct bitmap *bm,
 		}
 
 		rl_size = (runs + 2) * sizeof(runlist_element);
-		if (!(tmp = (runlist *)realloc(rl, rl_size))) {
+		if (!(tmp = (runlist *)ntfs_realloc(rl, rl_size))) {
 			goto err;
 		}
 
@@ -1823,14 +1828,14 @@ static runlist *alloc_cluster(struct bitmap *bm,
 	return rl;
 err:
 	if (rl) {
-		free(rl);
+		ntfs_free(rl);
 	}
 	return NULL;
 }
 
-static int read_all(struct ntfs_device *dev, void *buf, int count)
+static int read_all(struct ntfs_device *dev, void *buf, s64 count)
 {
-	int i;
+	s64 i;
 
 	while (count > 0) {
 
@@ -1850,9 +1855,9 @@ static int read_all(struct ntfs_device *dev, void *buf, int count)
 	return 0;
 }
 
-static int write_all(struct ntfs_device *dev, void *buf, int count)
+static int write_all(struct ntfs_device *dev, void *buf, s64 count)
 {
-	int i;
+	s64 i;
 
 	while (count > 0) {
 
@@ -1931,7 +1936,7 @@ static void copy_clusters(ntfs_resize_t *resize, s64 dest, s64 src, s64 len)
 		resize->relocations++;
 		progress_update(&resize->progress, resize->relocations);
 	}
-	free(buff);
+	ntfs_free(buff);
 }
 
 static void relocate_clusters(ntfs_resize_t *r, runlist *dest_rl, s64 src_lcn)
@@ -1980,7 +1985,7 @@ static void rl_split_run(runlist **rl, int run, s64 pos)
 	ntfs_log_verbose("Splitting run at cluster %lld:\n", (long long)pos);
 	dump_run(rle); dump_run(rle_new); dump_run(rle_new + 1);
 
-	free(*rl);
+	ntfs_free(*rl);
 	*rl = rl_new;
 }
 
@@ -1996,7 +2001,7 @@ static void rl_insert_at_run(runlist **rl, int run, runlist *ins)
 	new_size = ((items - 1) + ins_items) * sizeof(runlist_element);
 	size_tail = (items - run - 1) * sizeof(runlist_element);
 
-	if (!(*rl = (runlist *)realloc(*rl, new_size)))
+	if (!(*rl = (runlist *)ntfs_realloc(*rl, new_size)))
 		perr_exit("realloc");
 
 	rle = *rl + run;
@@ -2066,7 +2071,7 @@ static void relocate_run(ntfs_resize_t *resize, runlist **rl, int run)
 	    || (resize->ctx->attr->type != AT_DATA)
 	    || run
 	    || !resize->new_mft_start)
-		free(relocate_rl);
+		ntfs_free(relocate_rl);
 
 	resize->dirty_inode = DIRTY_ATTRIB;
 }
@@ -2105,7 +2110,7 @@ static void relocate_attribute(ntfs_resize_t *resize)
 
 	if (resize->dirty_inode == DIRTY_ATTRIB) {
 		if (!replace_attribute_runlist(resize, rl))
-			free(rl);
+			ntfs_free(rl);
 		resize->dirty_inode = DIRTY_INODE;
 	} else {
 		/*
@@ -2119,7 +2124,7 @@ static void relocate_attribute(ntfs_resize_t *resize)
 			resize->mftmir_old = rl->lcn;
 			resize->dirty_inode = DIRTY_INODE;
 		}
-		free(rl);
+		ntfs_free(rl);
 	}
 }
 
@@ -2351,7 +2356,7 @@ static void relocate_inodes(ntfs_resize_t *resize)
 				 "Please report!\n", (long long)highest_vcn);
 	}
 done:
-	free(resize->mrec);
+	ntfs_free(resize->mrec);
 }
 
 static void print_hint(ntfs_volume *vol, const char *s, struct llcn_t llcn)
@@ -2497,7 +2502,7 @@ static void realloc_bitmap_data_attr(ntfs_resize_t *resize,
 		perr_exit("ntfs_mapping_pairs_decompress");
 
 	release_bitmap_clusters(bm, *rl);
-	free(*rl);
+	ntfs_free(*rl);
 
 	for (i = vol->nr_clusters; i < new_size; i++)
 		ntfs_bit_set(bm->bm, i, 0);
@@ -2510,7 +2515,7 @@ static void realloc_lcn_bitmap(ntfs_resize_t *resize, s64 bm_bsize)
 {
 	u8 *tmp;
 
-	if (!(tmp = realloc(resize->lcn_bitmap.bm, bm_bsize)))
+	if (!(tmp = ntfs_realloc(resize->lcn_bitmap.bm, bm_bsize)))
 		perr_exit("realloc");
 
 	resize->lcn_bitmap.bm = tmp;
@@ -2579,7 +2584,7 @@ static void truncate_bitmap_data_attr(ntfs_resize_t *resize)
 
 	if (truncated) {
 			/* switch to the new bitmap runlist */
-		free(lcnbmp_na->rl);
+		ntfs_free(lcnbmp_na->rl);
 		lcnbmp_na->rl = rl;
 	}
 }
@@ -2612,7 +2617,7 @@ static void lookup_data_attr(ntfs_volume *vol,
 
 	if (ntfs_attr_lookup(AT_DATA, ustr, len, CASE_SENSITIVE,
 			 0, NULL, 0, *ctx))
-		perr_exit("ntfs_lookup_attr");
+		perr_exit("ntfs_attr_lookup");
 
 	ntfs_ucsfree(ustr);
 }
@@ -2629,7 +2634,7 @@ static void close_inode_and_context(ntfs_attr_search_ctx *ctx)
 		ntfs_inode_close(ni);
 }
 
-static int check_bad_sectors(ntfs_volume *vol)
+static s64 check_bad_sectors(ntfs_volume *vol)
 {
 	ntfs_attr_search_ctx *ctx;
 	ntfs_attr *na;
@@ -2785,12 +2790,25 @@ static void update_bootsector(ntfs_resize_t *r)
 	if (vol->dev->d_ops->read(vol->dev, bs, bs_size) == -1)
 		perr_exit("read() error");
 
-	if (bs->bpb.sectors_per_cluster > 128)
+	if ((bs->bpb.sectors_per_cluster >= 240) &&
+		(bs->bpb.sectors_per_cluster <= 253))
+	{
 		bs->number_of_sectors = cpu_to_sle64(r->new_volume_size
 				<< (256 - bs->bpb.sectors_per_cluster));
-	else
+	}
+	else if (bs->bpb.sectors_per_cluster &&
+		!(bs->bpb.sectors_per_cluster &
+		(bs->bpb.sectors_per_cluster - 1)) &&
+		bs->bpb.sectors_per_cluster <= 128)
+	{
 		bs->number_of_sectors = cpu_to_sle64(r->new_volume_size *
 				bs->bpb.sectors_per_cluster);
+	}
+	else {
+		err_exit("Invalid number of sectors per cluster in the NTFS "
+			"boot sector: %u\n",
+			bs->bpb.sectors_per_cluster);
+	}
 
 	if (r->mftmir_old || (r->mirr_from == MIRR_MFT)) {
 		r->progress.flags |= NTFS_PROGBAR_SUPPRESS;
@@ -2819,7 +2837,7 @@ static void update_bootsector(ntfs_resize_t *r)
 	if (r->new_mft_start) {
 		bs->mft_lcn = cpu_to_sle64(r->new_mft_start->lcn);
 			/* no more need for the new MFT start */
-		free(r->new_mft_start);
+		ntfs_free(r->new_mft_start);
 		r->new_mft_start = (runlist_element*)NULL;
 	}
 
@@ -2845,7 +2863,7 @@ static void update_bootsector(ntfs_resize_t *r)
 		if (vol->dev->d_ops->write(vol->dev, bs, bs_size) == -1)
 			perr_exit("write() error");
 	}
-	free(bs);
+	ntfs_free(bs);
 }
 
 /**
@@ -3181,7 +3199,7 @@ static ATTR_RECORD *get_unnamed_attr(expand_t *expand, ATTR_TYPES type,
 	MFT_RECORD *mrec;
 	s64 pos;
 	BOOL found;
-	int got;
+	s64 got;
 
 	found = FALSE;
 	a = (ATTR_RECORD*)NULL;
@@ -3217,7 +3235,7 @@ static ATTR_RECORD *read_and_get_attr(expand_t *expand, ATTR_TYPES type,
 	ATTR_RECORD *a;
 	MFT_RECORD *mrec;
 	s64 pos;
-	int got;
+	s64 got;
 
 	a = (ATTR_RECORD*)NULL;
 	mrec = expand->mrec;
@@ -3271,7 +3289,7 @@ static u8 *get_mft_bitmap(expand_t *expand)
 	ntfs_volume *vol;
 	runlist_element *rl;
 	runlist_element *prl;
-	u32 bitmap_size;
+	s64 bitmap_size;
 	BOOL ok;
 
 	expand->mft_bitmap = (u8*)NULL;
@@ -3279,11 +3297,11 @@ static u8 *get_mft_bitmap(expand_t *expand)
 			/* get the runlist of unnamed bitmap */
 	a = get_unnamed_attr(expand, AT_BITMAP, FILE_MFT);
 	ok = TRUE;
-	bitmap_size = sle64_to_cpu(a->allocated_size);
 	if (a
 	    && a->non_resident
-	    && ((bitmap_size << (vol->mft_record_size_bits + 3))
-			>= expand->mft_size)) {
+	    && (((bitmap_size = sle64_to_cpu(a->allocated_size)) <<
+			(vol->mft_record_size_bits + 3)) >= expand->mft_size))
+	{
 // rl in extent not implemented
 		rl = ntfs_mapping_pairs_decompress(expand->vol, a,
 						(runlist_element*)NULL);
@@ -3298,10 +3316,10 @@ static u8 *get_mft_bitmap(expand_t *expand)
 			}
 			if (!ok) {
 				err_printf("Could not read the MFT bitmap\n");
-				free(expand->mft_bitmap);
+				ntfs_free(expand->mft_bitmap);
 				expand->mft_bitmap = (u8*)NULL;
 			}
-			free(rl);
+			ntfs_free(rl);
 		} else {
 			err_printf("Could not get the MFT bitmap\n");
 		}
@@ -3373,7 +3391,7 @@ static int check_expand_bad_sectors(expand_t *expand, ATTR_RECORD *a)
 						" reliability problems"
 						" and massive data loss!!!\n");
 			}
-		free(rl);
+			ntfs_free(rl);
 		}
 	}
 	return (res);
@@ -3411,7 +3429,7 @@ static int check_expand_constraints(expand_t *expand)
 			err_printf("$MFTMirr is bad or fragmented\n");
 			res = -1;
 		}
-		free(rl);
+		ntfs_free(rl);
 	}
 		/* fragmented $Boot is not supported */
 	a = get_unnamed_attr(expand, AT_DATA, FILE_Boot);
@@ -3421,7 +3439,7 @@ static int check_expand_constraints(expand_t *expand)
 			err_printf("$Boot is bad or fragmented\n");
 			res = -1;
 		}
-		free(rl);
+		ntfs_free(rl);
 	}
 		/* Volume should not be marked dirty */
 	a = get_unnamed_attr(expand, AT_VOLUME_INFORMATION, FILE_Volume);
@@ -3789,7 +3807,7 @@ static int copy_boot(expand_t *expand)
 	ntfs_volume *vol;
 	s64 mftmirr_lcn;
 	s64 written;
-	u32 boot_cnt;
+	s64 boot_cnt;
 	u32 hidden_sectors;
 	le32 hidden_sectors_le;
 	int res;
@@ -3837,7 +3855,7 @@ static int copy_boot(expand_t *expand)
 				res = -1;
 			}
 		}
-		free(buf);
+		ntfs_free(buf);
 	} else {
 		err_printf("Failed to allocate buffer\n");
 		res = -1;
@@ -3878,9 +3896,9 @@ static void delayed_expand(ntfs_volume *vol, struct DELAYED *delayed,
 			progress_update(progress, count);
 			current = current->next;
 			if (delayed->attr_name)
-				free(delayed->attr_name);
-			free(delayed->head_rl);
-			free(delayed);
+				ntfs_free(delayed->attr_name);
+			ntfs_free(delayed->head_rl);
+			ntfs_free(delayed);
 		}
 	}
 }
@@ -4011,7 +4029,7 @@ static int update_runlist(expand_t *expand, s64 inum,
 
 		memmove((u8*)a + le16_to_cpu(a->mapping_pairs_offset), mp, mp_size);
 
-		free(mp);
+		ntfs_free(mp);
 	}
 	return (must_delay);
 }
@@ -4072,7 +4090,7 @@ static int rebase_runlists(expand_t *expand, s64 inum)
 				if (update_runlist(expand,inum,a,rl)) {
 					ntfs_log_verbose("Runlist updating has to be delayed\n");
 				} else
-					free(rl);
+					ntfs_free(rl);
 			} else {
 				err_printf("Could not get a runlist of inode %lld\n",
 						(long long)inum);
@@ -4201,7 +4219,7 @@ static runlist_element *rebase_runlists_meta(expand_t *expand, s64 inum)
 				if (!res && update_runlist(expand,inum,a,rl))
 					res = -1;
 				if (!keeprl)
-					free(rl);
+					ntfs_free(rl);
 			} else {
 				err_printf("Could not get the data runlist of inode %lld\n",
 						(long long)inum);
@@ -4212,7 +4230,7 @@ static runlist_element *rebase_runlists_meta(expand_t *expand, s64 inum)
 		a = (ATTR_RECORD*)((char*)mrec + offset);
 	}
 	if (res && old_rl) {
-		free(old_rl);
+		ntfs_free(old_rl);
 		old_rl = (runlist_element*)NULL;
 	}
 	return (old_rl);
@@ -4249,7 +4267,7 @@ static int rebase_inode(expand_t *expand, const runlist_element *prl,
 			case FILE_BadClus :
 				rl = rebase_runlists_meta(expand, inum);
 				if (rl)
-					free(rl);
+					ntfs_free(rl);
 				else
 					res = -1;
 				break;
@@ -4351,7 +4369,7 @@ static int rebase_all_inodes(expand_t *expand)
 						prl,inum,jnum);
 				}
 			} while (!res && prl->length);
-			free(mft_rl);
+			ntfs_free(mft_rl);
 		}
 	} else {
 		err_printf("Could not read the old $MFT\n");
@@ -4413,8 +4431,8 @@ static ntfs_volume *get_volume_data(expand_t *expand, struct ntfs_device *dev,
 					"from the backup bootsector\n");
 		}
 		if (!ok) {
-			free(vol);
-			free(expand->bootsector);
+			ntfs_free(vol);
+			ntfs_free(expand->bootsector);
 		}
 	}
 	return (ok ? vol : (ntfs_volume*)NULL);
@@ -4448,9 +4466,9 @@ static int really_expand(expand_t *expand)
 		    && !write_bitmap(expand)
 		    && !copy_mftmirr(expand)
 		    && !copy_boot(expand)) {
-			free(expand->vol);
+			ntfs_free(expand->vol);
 			expand->vol = (ntfs_volume*)NULL;
-			free(expand->mft_bitmap);
+			ntfs_free(expand->mft_bitmap);
 			expand->mft_bitmap = (u8*)NULL;
 			if (!opt.ro_flag) {
 				/* the volume must be dirty, do not check */
@@ -4486,10 +4504,10 @@ static int really_expand(expand_t *expand)
 				printf("\nAll checks have been completed successfully\n");
 				printf("Cannot check further in no-action mode\n");
 			}
-			free(expand->bootsector);
-			free(expand->mrec);
+			ntfs_free(expand->bootsector);
+			ntfs_free(expand->mrec);
 		}
-		free(expand->bitmap);
+		ntfs_free(expand->bitmap);
 	} else {
 		err_printf("Failed to allocate memory\n");
 	}
@@ -4707,8 +4725,7 @@ int main(int argc, char **argv)
 	if (resize.shrink)
 		printf("%s", resize_important_msg);
 	if (resize.lcn_bitmap.bm)
-		free(resize.lcn_bitmap.bm);
-	if (vol)
-		ntfs_umount(vol,0);
+		ntfs_free(resize.lcn_bitmap.bm);
+	ntfs_umount(vol, 0);
 	return 0;
 }

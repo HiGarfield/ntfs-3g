@@ -24,8 +24,8 @@
 
 # Autoconf
 AC_PREREQ(2.59)
-AC_INIT([ntfs-3g],[2026.9.28],[ntfs-3g-devel@lists.sf.net])
-LIBNTFS_3G_VERSION="91"
+AC_INIT([ntfs-3g],[2026.11.30],[ntfs-3g-devel@lists.sf.net])
+LIBNTFS_3G_VERSION="92"
 AC_CONFIG_SRCDIR([src/ntfs-3g.c])
 
 # Environment
@@ -42,35 +42,67 @@ AM_MAINTAINER_MODE
 AC_ARG_ENABLE(
 	[debug],
 	[AS_HELP_STRING([--enable-debug],[enable debugging code and output])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_debug="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-debug' value.])
+		fi
+	],
 	[enable_debug="no"]
 )
 
 AC_ARG_ENABLE(
 	[warnings],
 	[AS_HELP_STRING([--enable-warnings],[enable lots of compiler warnings])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_warnings="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-warnings' value.])
+		fi
+	],
 	[enable_warnings="no"]
 )
 
 AC_ARG_ENABLE(
 	[pedantic],
 	[AS_HELP_STRING([--enable-pedantic],[enable compile pedantic mode])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_pedantic="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-pedantic' value.])
+		fi
+	],
 	[enable_pedantic="no"]
 )
 
 AC_ARG_ENABLE(
 	[really-static],
 	[AS_HELP_STRING([--enable-really-static],[create fully static binaries])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_really_static="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-really-static' value.])
+		fi
+	],
 	[enable_really_static="no"]
 )
 
 AC_ARG_ENABLE(
 	[mount-helper],
 	[AS_HELP_STRING([--enable-mount-helper],[install mount helper @<:@default=enabled for linux@:>@])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_mount_helper="yes";
+		elif test "x${enableval}" = "xno"; then
+			enable_mount_helper="no";
+		else
+			AC_MSG_ERROR([Invalid '--enable-mount-helper' value.])
+		fi
+	],
 	[
 		case "${target_os}" in
 			linux*) enable_mount_helper="yes" ;;
@@ -82,42 +114,78 @@ AC_ARG_ENABLE(
 AC_ARG_ENABLE(
 	[ldscript],
 	[AS_HELP_STRING([--enable-ldscript],[use ldscript instead of .so symlink])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_ldscript="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-ldscript' value.])
+		fi
+	],
 	[enable_ldscript="no"]
 )
 
 AC_ARG_ENABLE(
 	[ldconfig],
 	[AS_HELP_STRING([--disable-ldconfig],[do not update dynamic linker cache using ldconfig])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_ldconfig="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-ldconfig' value.])
+		fi
+	],
 	[enable_ldconfig="yes"]
 )
 
 AC_ARG_ENABLE(
 	[library],
 	[AS_HELP_STRING([--disable-library],[do not install libntfs-3g but link it into ntfs-3g])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_library="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-library' value.])
+		fi
+	],
 	[enable_library="yes"]
 )
 
 AC_ARG_ENABLE(
 	[mtab],
 	[AS_HELP_STRING([--disable-mtab],[disable and ignore usage of /etc/mtab])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_mtab="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-mtab' value.])
+		fi
+	],
 	[enable_mtab="yes"]
 )
 
 AC_ARG_ENABLE(
 	[posix-acls],
 	[AS_HELP_STRING([--enable-posix-acls],[enable POSIX ACL support])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_posix_acls="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-posix-acls' value.])
+		fi
+	],
 	[enable_posix_acls="no"]
 )
 
 AC_ARG_ENABLE(
 	[xattr-mappings],
 	[AS_HELP_STRING([--enable-xattr-mappings],[enable system extended attributes mappings])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_xattr_mappings="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-xattr-mappings' value.])
+		fi
+	],
 	[enable_xattr_mappings="no"]
 )
 
@@ -125,21 +193,39 @@ AC_ARG_ENABLE(
 	[plugins],
 	[AS_HELP_STRING([--disable-plugins], [Disable external reparse point
 	 plugins for the ntfs-3g FUSE driver])],
-	[if test x${enableval} = "xyes"; then disable_plugins="no"; fi],
+	[
+		if test "x${enableval}" = "xyes"; then
+			disable_plugins="no";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-plugins' value.])
+		fi
+	],
 	[disable_plugins="no"]
 )
 
 AC_ARG_ENABLE(
 	[device-default-io-ops],
 	[AS_HELP_STRING([--disable-device-default-io-ops],[install default IO ops])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_device_default_io_ops="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-device-default-io-ops' value.])
+		fi
+	],
 	[enable_device_default_io_ops="yes"]
 )
 
 AC_ARG_ENABLE(
 	[ntfs-3g],
 	[AS_HELP_STRING([--disable-ntfs-3g],[disable the ntfs-3g FUSE driver])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_ntfs_3g="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-ntfs-3g' value.])
+		fi
+	],
 	[enable_ntfs_3g="yes"]
 )
 
@@ -147,21 +233,40 @@ AC_ARG_ENABLE(
 	[ntfsprogs],
 	[AS_HELP_STRING([--disable-ntfsprogs],[disable ntfsprogs utilities
 		       (default=no)])],
-	,
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_ntfsprogs="yes";
+		elif test "x${enableval}" != "xno"; then
+			AC_MSG_ERROR([Invalid '--enable-ntfsprogs' value.])
+		fi
+	],
 	[enable_ntfsprogs="yes"]
 )
 
 AC_ARG_ENABLE(crypto,
 	AS_HELP_STRING(--enable-crypto,enable crypto related code and utilities
-		       (default=no)), ,
-	enable_crypto=no
+		       (default=no)),
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_crypto="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-crypto' value.])
+		fi
+	],
+	[enable_crypto="no"]
 )
 
 AC_ARG_ENABLE(
 	[extras],
 	[AS_HELP_STRING([--enable-extras],[enable extra ntfsprogs utilities
 		       (default=no)])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_extras="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-extras' value.])
+		fi
+	],
 	[enable_extras="no"]
 )
 
@@ -169,20 +274,49 @@ AC_ARG_ENABLE(
 	[quarantined],
 	[AS_HELP_STRING([--enable-quarantined],[enable quarantined ntfsprogs utilities
 		       (default=no)])],
-	,
+	[
+		if test "x${enableval}" = "xno"; then
+			enable_quarantined="no";
+		elif test "x${enableval}" != "xyes"; then
+			AC_MSG_ERROR([Invalid '--enable-quarantined' value.])
+		fi
+	],
 	[enable_quarantined="no"]
 )
 
 AC_ARG_ENABLE(
 	[nfconv],
 	[AS_HELP_STRING([--disable-nfconv],[disable the 'nfconv' patch, which adds support for Unicode normalization form conversion when built on Mac OS X @<:@default=enabled for Mac OS X@:>@])],
-	[enable_nfconv="no"],
+	[
+		if test "x${enableval}" = "xyes"; then
+			enable_nfconv="yes";
+		elif test "x${enableval}" = "xno"; then
+			enable_nfconv="no";
+		else
+			AC_MSG_ERROR([Invalid '--enable-nfconv' value.])
+		fi
+	],
 	[
 		case "${target_os}" in
 			darwin*) enable_nfconv="yes" ;;
 			*) enable_nfconv="no" ;;
 		esac
 	]
+)
+
+AC_ARG_ENABLE(
+	[fuse3],
+	[AS_HELP_STRING([--disable-fuse3],[disable building with libfuse3])],
+	[
+		if test "x${enableval}" = "xno"; then
+			disable_fuse3="yes"
+		elif test "x${enableval}" = "xyes"; then
+			disable_fuse3="no"
+		else
+			AC_MSG_ERROR([Invalid '--enable-fuse3' value.])
+		fi
+	],
+	[disable_fuse3="no"]
 )
 
 # pthread_rwlock_t requires _GNU_SOURCE
@@ -319,15 +453,35 @@ elif test "${with_fuse}" = "external"; then
 	# Libraries often install their metadata .pc files in directories
 	# not searched by pkg-config. Let's workaround this. 
 	export PKG_CONFIG_PATH=${PKG_CONFIG_PATH}:/lib/pkgconfig:/usr/lib/pkgconfig:/opt/gnome/lib/pkgconfig:/usr/share/pkgconfig:/usr/local/lib/pkgconfig:$prefix/lib/pkgconfig:/opt/gnome/share/pkgconfig:/usr/local/share/pkgconfig
-	PKG_CHECK_MODULES(
-		[FUSE_MODULE],
-		[fuse >= 2.6.0],
-		,
-		[
-			AC_MSG_ERROR([FUSE >= 2.6.0 was not found. Either older FUSE is still present, or FUSE is not fully installed (e.g. fuse, libfuse, libfuse2, libfuse-dev, etc packages). Source code: http://fuse.sf.net])
-		]
-	)
-	FUSE_LIB_PATH=`$PKG_CONFIG --libs-only-L fuse | sed -e 's,/[/]*,/,g' -e 's,[ ]*$,,'`
+	if test "x${disable_fuse3}" != "xyes"; then
+		PKG_CHECK_MODULES(
+			[FUSE_MODULE],
+			[fuse3 >= 3.0.0],
+			[
+				FUSE_LIB_PATH=`$PKG_CONFIG --libs-only-L fuse3 | sed -e 's,/[/]*,/,g' -e 's,[ ]*$,,'`
+				FUSE_MODULE_CFLAGS="-DFUSE_USE_VERSION=30 $FUSE_MODULE_CFLAGS"
+				have_fuse3="yes"
+			],
+			[have_fuse3="no"]
+		)
+	fi
+
+	if test "x${FUSE_MODULE_CFLAGS}" = "x"; then
+		PKG_CHECK_MODULES(
+			[FUSE_MODULE],
+			[fuse >= 2.6.0],
+			[
+				FUSE_LIB_PATH=`$PKG_CONFIG --libs-only-L fuse | sed -e 's,/[/]*,/,g' -e 's,[ ]*$,,'`
+				FUSE_MODULE_CFLAGS="-DFUSE_USE_VERSION=26 $FUSE_MODULE_CFLAGS"
+				have_fuse2="yes"
+			],
+			[have_fuse2="no"]
+		)
+	fi
+
+	if test "x${have_fuse2}" != "xyes" && test "x${have_fuse3}" != "xyes"; then
+		AC_MSG_ERROR([FUSE >= 2.6.0 was not found. Either older FUSE is still present, or FUSE is not fully installed (e.g. fuse, fuse3, libfuse, libfuse2, libfuse3, libfuse-dev, libfuse3-dev, etc packages). Source code: https://github.com/libfuse])
+	fi
 fi
 
 # Autodetect whether we can build crypto stuff or not.
@@ -474,14 +628,52 @@ fi
 # Checks for header files.
 AC_HEADER_STDC
 AC_HEADER_MAJOR
-AC_CHECK_HEADERS([ctype.h fcntl.h libgen.h libintl.h limits.h locale.h \
-	mntent.h stddef.h stdint.h stdlib.h stdio.h stdarg.h string.h \
-	strings.h errno.h time.h unistd.h utime.h wchar.h getopt.h features.h \
-	regex.h endian.h byteswap.h sys/byteorder.h sys/disk.h sys/endian.h \
-	sys/param.h sys/ioctl.h sys/mount.h sys/stat.h sys/types.h \
-	sys/vfs.h sys/statvfs.h linux/major.h linux/fd.h \
-	linux/fs.h inttypes.h linux/hdreg.h \
-	machine/endian.h windows.h syslog.h pwd.h malloc.h])
+AC_CHECK_HEADERS([ \
+	byteswap.h \
+	ctype.h \
+	endian.h \
+	errno.h \
+	fcntl.h \
+	features.h \
+	getopt.h \
+	inttypes.h \
+	libgen.h \
+	libintl.h \
+	limits.h \
+	linux/fd.h \
+	linux/fs.h \
+	linux/hdreg.h \
+	linux/major.h \
+	locale.h \
+	machine/endian.h \
+	malloc.h \
+	mntent.h \
+	pwd.h \
+	regex.h \
+	stdarg.h \
+	stddef.h \
+	stdint.h \
+	stdio.h \
+	stdlib.h \
+	string.h \
+	strings.h \
+	sys/byteorder.h \
+	sys/disk.h \
+	sys/endian.h \
+	sys/ioctl.h \
+	sys/mount.h \
+	sys/param.h \
+	sys/stat.h \
+	sys/statvfs.h \
+	sys/types.h \
+	sys/vfs.h \
+	syslog.h \
+	time.h \
+	unistd.h \
+	utime.h \
+	wchar.h \
+	windows.h \
+])
 
 # Checks for typedefs, structures, and compiler characteristics.
 AC_HEADER_STDBOOL
@@ -548,10 +740,38 @@ AC_FUNC_STRFTIME
 AC_FUNC_UTIME_NULL
 AC_FUNC_VPRINTF
 AC_CHECK_FUNCS([ \
-	atexit basename daemon dup2 fdatasync ffs getopt_long hasmntopt \
-	mbsinit memmove memset realpath regcomp setlocale setxattr \
-	strcasecmp strchr strdup strerror strnlen strsep strtol strtoul \
-	sysconf utime utimensat gettimeofday clock_gettime fork memcpy random snprintf \
+	atexit \
+	basename \
+	clock_gettime \
+	daemon \
+	dup2 \
+	fdatasync \
+	ffs \
+	fork \
+	getopt_long \
+	gettimeofday \
+	hasmntopt \
+	mbsinit \
+	memcpy \
+	memmove \
+	memset \
+	random \
+	realpath \
+	regcomp \
+	setlocale \
+	setxattr \
+	snprintf \
+	strcasecmp \
+	strchr \
+	strdup \
+	strerror \
+	strnlen \
+	strsep \
+	strtol \
+	strtoul \
+	sysconf \
+	utime \
+	utimensat \
 ])
 AC_SYS_LARGEFILE
 

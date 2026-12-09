@@ -67,6 +67,7 @@
 #include "attrib.h"
 #include "layout.h"
 #include "logfile.h"
+#include "misc.h"
 #include "mst.h"
 #include "utils.h"
 /* #include "version.h" */
@@ -152,7 +153,7 @@ static void log_err_exit(u8 *buf, const char *fmt, ...)
 {
 	va_list ap;
 
-	free(buf);
+	ntfs_free(buf);
 
 	fprintf(stderr, "ERROR: ");
 	va_start(ap, fmt);
@@ -263,7 +264,7 @@ static int logfile_open(BOOL is_volume, const char *filename,
  */
 static int logfile_pread(logfile_file *logfile, int ofs, int count, u8 *buf)
 {
-	int br;
+	ssize_t br;
 
 	if (logfile->is_volume) {
 		br = (int)ntfs_attr_pread(logfile->na, ofs, count, buf);
@@ -275,10 +276,12 @@ static int logfile_pread(logfile_file *logfile, int ofs, int count, u8 *buf)
 		br = read(logfile->fd, buf, count);
 	}
 	if (br != count) {
-		ntfs_log_error("Only %d out of %d bytes read starting at %d\n",
+		ntfs_log_error("Only %zd out of %d bytes read starting at %d\n",
 			br, count, ofs);
+		br = (br < INT_MIN) ? INT_MIN :
+			((br > INT_MAX) ? INT_MAX : (int) br);
 	}
-	return br;
+	return (int)br;
 }
 
 /**
@@ -453,7 +456,7 @@ static void dump_restart_areas_area(RESTART_PAGE_HEADER *rstr)
 		} else
 			client_name = strdup("<unnamed>");
 		ntfs_log_info("client_name = %s\n", client_name);
-		free(client_name);
+		ntfs_free(client_name);
 		/*
 		 * Log client records are fixed size so we can simply use the
 		 * C increment operator to get to the next one.
@@ -695,14 +698,15 @@ int main(int argc, char **argv)
 
 	buf_size = 64 * 1024 * 1024;
 
-	if (logfile.data_size <= buf_size)
-		buf_size = logfile.data_size;
+	if ((u64)logfile.data_size <= (u64)buf_size) {
+		buf_size = (int)logfile.data_size;
+	}
 	else
 		ntfs_log_error("Warning: $LogFile is too big.  "
 			"Only analysing the first 64MiB.\n");
 
 	/* For simplicity we read all of $LogFile/$DATA into memory. */
-	buf = malloc(buf_size);
+	buf = ntfs_malloc(buf_size);
 	if (!buf) {
 		ntfs_log_perror("Failed to allocate buffer for file data");
 		logfile_close(&logfile);
@@ -739,7 +743,7 @@ int main(int argc, char **argv)
 					"(magic RSTR is missing).  Cannot "
 					"handle this yet.\n");
 		/* All bytes are -1. */
-		free(buf);
+		ntfs_free(buf);
 		puts("$LogFile is not initialized.");
 		return 0;
 	}
@@ -749,6 +753,11 @@ int main(int argc, char **argv)
 	 */
 	restart_header_sanity(rstr, buf);
 	page_size = le32_to_cpu(rstr->log_page_size);
+	/* Both restart pages have to be in the buffer. */
+	if ((s64)page_size * 2 > buf_size)
+		log_err_exit(buf, "$LogFile is corrupt:  It is smaller than "
+				"two restart pages.  Cannot handle this "
+				"yet.\n");
 
 	/*
 	 * Second, verify the restart area itself.
@@ -775,7 +784,7 @@ int main(int argc, char **argv)
 	 */
 	dump_log_records(rcrd, buf, buf_size, page_size);
 
-	free(buf);
+	ntfs_free(buf);
 	return 0;
 }
 

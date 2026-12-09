@@ -72,6 +72,9 @@
 #ifdef HAVE_REGEX_H
 #include <regex.h>
 #endif
+#ifdef HAVE_STDINT_H
+#include <stdint.h>
+#endif
 
 #if !defined(REG_NOERROR) || (REG_NOERROR != 0)
 #define REG_NOERROR 0
@@ -118,7 +121,7 @@ typedef struct
 static short	with_regex;			/* Flag  Regular expression available */
 static short	avoid_duplicate_printing;	/* Flag  No duplicate printing of file infos */
 static range	*ranges;			/* Array containing all Inode-Ranges for undelete */
-static long	nr_entries;			/* Number of range entries */
+static size_t	nr_entries;			/* Number of range entries */
 
 #ifdef HAVE_WINDOWS_H
 /*
@@ -230,10 +233,10 @@ static int regcomp(regex_t *re, const char *pattern, int flags)
 	ntfschar *rp;
 	ntfschar *p;
 	unsigned int c;
-	int lth;
+	int lth = 0;
 	int i;
 
-	pre = (regex_t)malloc(sizeof(struct REGEX)
+	pre = (regex_t)ntfs_malloc(sizeof(struct REGEX)
 			+ strlen(pattern)*sizeof(ntfschar));
 	*re = pre;
 	if (pre) {
@@ -266,7 +269,7 @@ static int regexec(regex_t *re, const ntfschar *uname, int len,
 
 static void regfree(regex_t *re)
 {
-	free(*re);
+	ntfs_free(*re);
 }
 
 #endif
@@ -276,11 +279,12 @@ static void regfree(regex_t *re)
  *
  * Parses the optarg after parameter -u for valid ranges
  *
- * Return: Number of correct inode specifications or -1 for error
+ * Return: 0 on success or -1 on error
  */
 static int parse_inode_arg(void)
 {
-	int p;
+	size_t p;
+	unsigned long arg;
 	u32 range_begin;
 	u32 range_end;
 	u32 range_temp;
@@ -302,7 +306,7 @@ static int parse_inode_arg(void)
 	opt_arg_end2 = &(optarg[p]);
 
 	/* alloc mem for range table */
-	ranges = (range *) malloc((p + 1) * sizeof(range));
+	ranges = (range *) ntfs_malloc((p + 1) * sizeof(range));
 	if (ranges == NULL) {
 		ntfs_log_error("ERROR: Couldn't alloc mem for parsing inodes!\n");
 		return (-1);
@@ -311,14 +315,18 @@ static int parse_inode_arg(void)
 	/* loop */
 	while ((opt_arg_end1 != opt_arg_end2) && (p > 0)) {
 		/* Try to get inode */
-		inode = strtoul(opt_arg_ptr, &opt_arg_end1, 0);
+		arg = strtoul(opt_arg_ptr, &opt_arg_end1, 0);
 		p--;
 
 		/* invalid char at begin */
-		if ((opt_arg_ptr == opt_arg_end1) || (opt_arg_ptr == opt_arg_end2)) {
+		if ((opt_arg_ptr == opt_arg_end1) ||
+				(opt_arg_ptr == opt_arg_end2) ||
+				(arg > UINT32_MAX)) {
 			ntfs_log_error("ERROR: Invalid Number: %s\n", opt_arg_ptr);
 			return (-1);
 		}
+
+		inode = (u32)arg;
 
 		/* RANGE - Check for range */
 		if (opt_arg_end1[0] == '-') {
@@ -332,11 +340,15 @@ static int parse_inode_arg(void)
 			range_begin = inode;
 
 			/* get count */
-			range_end = strtoul(opt_arg_end1, &opt_arg_temp, 0);
-			if (opt_arg_temp == opt_arg_end1) {
+			arg = strtoul(opt_arg_end1, &opt_arg_temp, 0);
+			if ((opt_arg_temp == opt_arg_end1) ||
+					(arg > UINT32_MAX))
+			{
 				ntfs_log_error("ERROR: Invalid Number: %s\n", opt_arg_temp);
 				return (-1);
 			}
+
+			range_end = (u32)arg;
 
 			/* check for correct values */
 			if (range_begin > range_end) {
@@ -374,7 +386,7 @@ static int parse_inode_arg(void)
 			nr_entries++;
 		}
 	}
-	return (nr_entries);
+	return (0);
 }
 
 /**
@@ -458,9 +470,10 @@ static void usage(void)
 static int transform(const char *pattern, char **regex)
 {
 	char *result;
-	int length, i;
+	size_t length;
+	size_t i;
 #ifdef HAVE_REGEX_H
-	int j;
+	size_t j;
 #endif
 
 	if (!pattern || !regex)
@@ -477,7 +490,7 @@ static int transform(const char *pattern, char **regex)
 			length++;
 	}
 
-	result = malloc(length + 3);
+	result = ntfs_malloc(length + 3);
 	if (!result) {
 		ntfs_log_error("Couldn't allocate memory in transform()\n");
 		return 0;
@@ -736,10 +749,18 @@ static int parse_options(int argc, char *argv[])
 			break;
 		case 'p':
 			if (opts.percent == -1) {
+				long value;
+
 				end = NULL;
-				opts.percent = strtol(optarg, &end, 0);
-				if (end && ((*end != '%') && (*end != 0)))
+				value = strtol(optarg, &end, 0);
+				if (end && ((*end != '%') && (*end != 0))) {
 					err++;
+				} else {
+					opts.percent =
+						(value < INT_MIN) ? INT_MIN :
+						((value > INT_MAX) ? INT_MAX :
+						(int)value);
+				}
 			} else {
 				err++;
 			}
@@ -912,14 +933,14 @@ static void free_file(struct ufile *file)
 		ntfs_log_debug("freeing filename '%s'", f->name ? f->name :
 				NONE);
 		if (f->name)
-			free(f->name);
+			ntfs_free(f->name);
 		if (f->parent_name) {
 			ntfs_log_debug(" and parent filename '%s'",
 					f->parent_name);
-			free(f->parent_name);
+			ntfs_free(f->parent_name);
 		}
 		ntfs_log_debug(".\n");
-		free(f);
+		ntfs_free(f);
 	}
 
 	ntfs_list_for_each_safe(item, tmp, &file->data) {
@@ -928,14 +949,14 @@ static void free_file(struct ufile *file)
 		ntfs_log_debug("Freeing data stream '%s'.\n", d->name ?
 				d->name : UNNAMED);
 		if (d->name)
-			free(d->name);
+			ntfs_free(d->name);
 		if (d->runlist)
-			free(d->runlist);
-		free(d);
+			ntfs_free(d->runlist);
+		ntfs_free(d);
 	}
 
-	free(file->mft);
-	free(file);
+	ntfs_free(file->mft);
+	ntfs_free(file);
 }
 
 /**
@@ -1017,7 +1038,7 @@ static void get_parent_name(struct filename* name, ntfs_volume* vol)
 	if (!name || !vol)
 		return;
 
-	rec = calloc(1, vol->mft_record_size);
+	rec = ntfs_calloc(vol->mft_record_size);
 	if (!rec) {
 		ntfs_log_error("ERROR: Couldn't allocate memory in "
 				"get_parent_name()\n");
@@ -1051,7 +1072,7 @@ static void get_parent_name(struct filename* name, ntfs_volume* vol)
 	}
 
 	if (rec) {
-		free(rec);
+		ntfs_free(rec);
 	}
 
 	return;
@@ -1075,7 +1096,7 @@ static struct filename *rescue_name(MFT_RECORD *mft, ntfs_attr_search_ctx *ctx)
 {
 	ATTR_RECORD *rec;
 	struct filename *name;
-	int off_name;
+	ssize_t off_name;
 	int length;
 	int type;
 
@@ -1090,7 +1111,7 @@ static struct filename *rescue_name(MFT_RECORD *mft, ntfs_attr_search_ctx *ctx)
 		 * of the MFT record, then make extra checks.
 		 */
 		off_name = (long)rec - (long)mft + 0x58;
-		if ((off_name >= (int)le32_to_cpu(mft->bytes_in_use))
+		if ((off_name >= (ssize_t)le32_to_cpu(mft->bytes_in_use))
 		    && ((off_name + 4)
 				 <= (int)le32_to_cpu(mft->bytes_allocated))) {
 			length = *((char*)mft + off_name);
@@ -1110,7 +1131,7 @@ static struct filename *rescue_name(MFT_RECORD *mft, ntfs_attr_search_ctx *ctx)
 					name->name_space = type;
 					if (ntfs_ucstombs(name->uname, length,
 							&name->name, 0) < 0) {
-						free(name);
+						ntfs_free(name);
 						name = (struct filename*)NULL;
 					}
 				}
@@ -1165,7 +1186,7 @@ static int get_filenames(struct ufile *file, ntfs_volume* vol)
 		attr = (FILE_NAME_ATTR *)((char *)rec +
 				le16_to_cpu(rec->value_offset));
 
-		name = calloc(1, sizeof(*name));
+		name = ntfs_calloc(sizeof(*name));
 		if (!name) {
 			ntfs_log_error("ERROR: Couldn't allocate memory in "
 					"get_filenames().\n");
@@ -1274,7 +1295,7 @@ static int get_data(struct ufile *file, ntfs_volume *vol)
 		return -1;
 
 	while ((rec = find_attribute(AT_DATA, ctx))) {
-		data = calloc(1, sizeof(*data));
+		data = ntfs_calloc(sizeof(*data));
 		if (!data) {
 			ntfs_log_error("ERROR: Couldn't allocate memory in "
 					"get_data().\n");
@@ -1347,7 +1368,7 @@ static struct ufile * read_record(ntfs_volume *vol, long long record)
 	if (!vol)
 		return NULL;
 
-	file = calloc(1, sizeof(*file));
+	file = ntfs_calloc(sizeof(*file));
 	if (!file) {
 		ntfs_log_error("ERROR: Couldn't allocate memory in read_record()\n");
 		return NULL;
@@ -1357,7 +1378,7 @@ static struct ufile * read_record(ntfs_volume *vol, long long record)
 	NTFS_INIT_LIST_HEAD(&file->data);
 	file->inode = record;
 
-	file->mft = malloc(vol->mft_record_size);
+	file->mft = ntfs_malloc(vol->mft_record_size);
 	if (!file->mft) {
 		ntfs_log_error("ERROR: Couldn't allocate memory in read_record()\n");
 		free_file(file);
@@ -1789,7 +1810,7 @@ static int name_match(regex_t *re, struct ufile *file)
  * Return:  -1  Error, something went wrong
  *	     0  Success, all the data was written
  */
-static unsigned int write_data(int fd, const char *buffer,
+static ssize_t write_data(int fd, const char *buffer,
 	unsigned int bufsize)
 {
 	ssize_t result1, result2;
@@ -1837,12 +1858,12 @@ static unsigned int write_data(int fd, const char *buffer,
  *
  * Return:  n  Length of the allocated name
  */
-static int create_pathname(const char *dir, const char *name,
-	const char *stream, char *buffer, int bufsize)
+static size_t create_pathname(const char *dir, const char *name,
+	const char *stream, char *buffer, size_t bufsize)
 {
 	struct stat st;
 	int s;
-	int len;
+	size_t len;
 	int suffix;
 
 	if (!name)
@@ -1969,7 +1990,8 @@ static int undelete_file(ntfs_volume *vol, long long inode)
 	char *buffer = NULL;
 	unsigned int bufsize;
 	struct ufile *file;
-	int i, j;
+	int i;
+	long long j;
 	long long start, end;
 	runlist_element *rl;
 	struct ntfs_list_head *item;
@@ -2000,7 +2022,7 @@ static int undelete_file(ntfs_volume *vol, long long inode)
 	}
 
 	bufsize = vol->cluster_size;
-	buffer = malloc(bufsize);
+	buffer = ntfs_malloc(bufsize);
 	if (!buffer)
 		goto free;
 
@@ -2011,7 +2033,7 @@ static int undelete_file(ntfs_volume *vol, long long inode)
 	if (file->mft->flags & MFT_RECORD_IN_USE) {
 		ntfs_log_error("Record is in use by the mft\n");
 		if (!opts.force) {
-			free(buffer);
+			ntfs_free(buffer);
 			free_file(file);
 			return 0;
 		}
@@ -2053,7 +2075,8 @@ static int undelete_file(ntfs_volume *vol, long long inode)
 			}
 
 			ntfs_log_verbose("File has resident data.\n");
-			if (write_data(fd, d->data, d->size_data) < d->size_data) {
+			if (write_data(fd, d->data, (u32)d->size_data) <
+					d->size_data) {
 				ntfs_log_perror("Write failed");
 				close(fd);
 				goto free;
@@ -2197,7 +2220,7 @@ static int undelete_file(ntfs_volume *vol, long long inode)
 	result = 1;
 free:
 	if (buffer)
-		free(buffer);
+		ntfs_free(buffer);
 	free_file(file);
 	return result;
 }
@@ -2240,7 +2263,7 @@ static int scan_disk(ntfs_volume *vol)
 	NVolSetNoFixupWarn(vol);
 	bmpsize = attr->initialized_size;
 
-	buffer = malloc(BUFSIZE);
+	buffer = ntfs_malloc(BUFSIZE);
 	if (!buffer) {
 		ntfs_log_error("ERROR: Couldn't allocate memory in scan_disk()\n");
 		results = -1;
@@ -2328,7 +2351,7 @@ done:
 out:
 	if (opts.match)
 		regfree(&re);
-	free(buffer);
+	ntfs_free(buffer);
 	NVolClearNoFixupWarn(vol);
 	if (attr)
 		ntfs_attr_close(attr);
@@ -2365,7 +2388,7 @@ static int copy_mft(ntfs_volume *vol, long long mft_begin, long long mft_end)
 		return 1;
 	}
 
-	buffer = malloc(vol->mft_record_size);
+	buffer = ntfs_malloc(vol->mft_record_size);
 	if (!buffer) {
 		ntfs_log_error("Couldn't allocate memory in copy_mft()\n");
 		return 1;
@@ -2422,7 +2445,7 @@ close:
 attr:
 	ntfs_attr_close(mft);
 free:
-	free(buffer);
+	ntfs_free(buffer);
 	return result;
 }
 
@@ -2434,7 +2457,7 @@ free:
 static int handle_undelete(ntfs_volume *vol)
 {
 	int result = 1;
-	int i;
+	size_t i;
 	unsigned long long	inode;
 
 	/* Check whether (an) inode(s) was specified or at least a regex! */
@@ -2528,7 +2551,7 @@ int main(int argc, char *argv[])
 	ntfs_umount(vol, FALSE);
 free:
 	if (opts.match)
-		free(opts.match);
+		ntfs_free(opts.match);
 
 	return result;
 }

@@ -62,6 +62,7 @@
 #include "attrib.h"
 #include "inode.h"
 #include "layout.h"
+#include "misc.h"
 #include "volume.h"
 #include "utils.h"
 #include "attrdef.h"
@@ -341,7 +342,7 @@ static void dump_resident_attr_val(ATTR_TYPES type, char *val, u32 val_len)
 	case AT_VOLUME_NAME:
 		printf("Volume name length = %u\n", (unsigned int)val_len);
 		if (val_len) {
-			buf = calloc(1, val_len);
+			buf = ntfs_calloc(val_len);
 			if (!buf)
 				err_exit("Failed to allocate internal buffer: "
 						"%s\n", strerror(errno));
@@ -350,7 +351,7 @@ static void dump_resident_attr_val(ATTR_TYPES type, char *val, u32 val_len)
 				printf("Volume name contains non-displayable "
 						"Unicode characters.\n");
 			printf("Volume name = %s\n", buf);
-			free(buf);
+			ntfs_free(buf);
 		}
 		return;
 	case AT_VOLUME_INFORMATION:
@@ -457,14 +458,16 @@ static void dump_resident_attr_val(ATTR_TYPES type, char *val, u32 val_len)
  */
 static void dump_resident_attr(ATTR_RECORD *a)
 {
-	int i;
+	u32 i;
 
 	i = le32_to_cpu(a->value_length);
-	printf("Attribute value length = %u (0x%x)\n", i, i);
+	printf("Attribute value length = %lu (0x%lx)\n",
+		(unsigned long) i, (unsigned long) i);
 	i = le16_to_cpu(a->value_offset);
-	printf("Attribute value offset = %u (0x%x)\n", i, i);
+	printf("Attribute value offset = %lu (0x%lx)\n",
+		(unsigned long) i, (unsigned long) i);
 	i = a->resident_flags;
-	printf("Resident flags = 0x%x: ", i);
+	printf("Resident flags = 0x%lx: ", (unsigned long) i);
 	if (!i)
 		printf("NONE\n");
 	else if (i & ~RESIDENT_ATTR_IS_INDEXED)

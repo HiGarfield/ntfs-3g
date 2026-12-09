@@ -344,7 +344,7 @@ static char *decodesid(const unsigned char *sid)
 	unsigned long long auth;
 	unsigned long subauth;
 
-	str = (char *)malloc(MAXSIDSZ);
+	str = (char *)ntfs_malloc(MAXSIDSZ);
 	if (str) {
 		strcpy(str, "S");
 							/* revision */
@@ -393,7 +393,7 @@ static unsigned char *makegroupsid(const unsigned char *sid)
 	return (groupsid);
 }
 
-static void askmapping(const char *accname, const char *filename,
+static int askmapping(const char *accname, const char *filename,
 		const char *dir, const unsigned char *sid, int type,
 		struct USERMAPPING *mapping, char *sidstr)
 {
@@ -419,7 +419,7 @@ static void askmapping(const char *accname, const char *filename,
 					if (*p == '/')
 						*p = '\\';
 				printf("   in directory \"%s\"\n",wdir);
-				free(wdir);
+				ntfs_free(wdir);
 			}
 #else
 			printf("   in directory \"%s\"\n",dir);
@@ -455,7 +455,10 @@ static void askmapping(const char *accname, const char *filename,
 	if (!mapping) {
 		mapping =
 		    (struct USERMAPPING *)
-		    malloc(sizeof(struct USERMAPPING));
+		    ntfs_malloc(sizeof(struct USERMAPPING));
+		if (!mapping) {
+			return -1;
+		}
 		mapping->next = (struct USERMAPPING *)NULL;
 		mapping->defined = DENIED;
 		if (lastmapping)
@@ -466,7 +469,7 @@ static void askmapping(const char *accname, const char *filename,
 	}
 	if (mapping) {
 		if (p && p[0]) {
-			idstr = (char *)malloc(strlen(p) + 1);
+			idstr = (char *)ntfs_malloc(strlen(p) + 1);
 			if (idstr) {
 				strcpy(idstr, p);
 				if (type) {
@@ -481,22 +484,24 @@ static void askmapping(const char *accname, const char *filename,
 		}
 		mapping->sidstr = sidstr;
 		if (accname) {
-			login = (char*)malloc(strlen(accname) + 1);
+			login = (char*)ntfs_malloc(strlen(accname) + 1);
 			if (login)
 				strcpy(login,accname);
 			mapping->login = login;
 		} else
 			mapping->login = (char*)NULL;
 		sidsz = 8 + sid[1]*4;
-		p = (char*)malloc(sidsz);
+		p = (char*)ntfs_malloc(sidsz);
 		if (p) {
 			memcpy(p, sid, sidsz);
 		}
 		mapping->sid = (unsigned char*)p;
 	}
+
+	return 0;
 }
 
-static void domapping(const char *accname, const char *filename,
+static int domapping(const char *accname, const char *filename,
 		const char *dir, const unsigned char *sid, int type)
 {
 	char *sidstr;
@@ -511,15 +516,17 @@ static void domapping(const char *accname, const char *filename,
 		    && (mapping->defined
 			 || !accname
 			 || !strcmp(mapping->login, accname)))
-			free(sidstr);	/* decision already known */
+			ntfs_free(sidstr);	/* decision already known */
 		else {
-			askmapping(accname, filename, dir, sid, type,
+			return askmapping(accname, filename, dir, sid, type,
 					mapping, sidstr);
 		}
 	}
+
+	return 0;
 }
 
-static void listaclusers(const char *accname, const unsigned char *attr,
+static int listaclusers(const char *accname, const unsigned char *attr,
 				int off)
 {
 	int i;
@@ -529,20 +536,26 @@ static void listaclusers(const char *accname, const unsigned char *attr,
 	cnt = get2l(attr, off + 4);
 	x = 8;
 	for (i = 0; i < cnt; i++) {
-		domapping(accname, (char *)NULL, (char*)NULL, 
-                                       &attr[off + x + 8], 2);
+		if (domapping(accname, (char *)NULL, (char*)NULL,
+			&attr[off + x + 8], 2))
+		{
+			return -1;
+		}
+
 		x += get2l(attr, off + x + 2);
 	}
+
+	return 0;
 }
 
-static void account(const char *accname, const char *dir,
+static int account(const char *accname, const char *dir,
 			const char *name, int type)
 {
 	unsigned char attr[MAXATTRSZ];
 	u32 attrsz;
 	char *fullname;
 
-	fullname = (char *)malloc(strlen(dir) + strlen(name) + 2);
+	fullname = (char *)ntfs_malloc(strlen(dir) + strlen(name) + 2);
 	if (fullname) {
 		strcpy(fullname, dir);
 		strcat(fullname, "/");
@@ -550,12 +563,19 @@ static void account(const char *accname, const char *dir,
 		if (ntfs_get_file_security(ntfs_context,
 				fullname, OWNER_SECURITY_INFORMATION,
 				(char*)attr, MAXATTRSZ, &attrsz)) {
-			domapping(accname, name, dir, &attr[20], 0);
+			if (domapping(accname, name, dir, &attr[20], 0)) {
+				return -1;
+			}
 			attrsz = 0;
 			if (ntfs_get_file_security(ntfs_context,
 			     fullname, GROUP_SECURITY_INFORMATION,
 			     (char*)attr, MAXATTRSZ, &attrsz))
-				domapping(accname, name, dir, &attr[20], 1);
+			{
+				if (domapping(accname, name, dir, &attr[20], 1))
+				{
+					return -1;
+				}
+			}
 			else
 				printf("   No group SID\n");
 			attrsz = 0;
@@ -563,13 +583,17 @@ static void account(const char *accname, const char *dir,
 			     fullname, DACL_SECURITY_INFORMATION,
 			     (char*)attr, MAXATTRSZ, &attrsz)) {
 				if (type == 0)
-					listaclusers(accname, attr, 20);
+					if (listaclusers(accname, attr, 20)) {
+						return -1;
+					}
 			} else
 				printf("   No discretionary access control"
 					" list for %s !\n", dir);
 		}
-	free(fullname);
+		ntfs_free(fullname);
 	}
+
+	return 0;
 }
 
 /*
@@ -591,7 +615,7 @@ static int callback(void *ctx, const ntfschar *ntfsname,
 	char *name;
 
 	context = (struct CALLBACK*)ctx;
-	fullname = (char *)malloc(strlen(context->dir)
+	fullname = (char *)ntfs_malloc(strlen(context->dir)
 			 + utf8_size((const char*)ntfsname, length) + 2);
 	if (fullname) {
 			/* No "\\" when interfacing libntfs-3g */
@@ -625,7 +649,7 @@ static int callback(void *ctx, const ntfschar *ntfsname,
 					 * or "Users"
 					 */
 			case STATE_HOMES :
-				accname = (char*)malloc(strlen(name) + 1);
+				accname = (char*)ntfs_malloc(strlen(name) + 1);
 				if (accname) {
 					strcpy(accname, name);
 					if (context->levels > 0)
@@ -639,8 +663,12 @@ static int callback(void *ctx, const ntfschar *ntfsname,
 					 * Settings" or "Users"
 					 */
 			case STATE_BASE :
-				account(context->accname, context->dir,
-					name, 1);
+				if (account(context->accname, context->dir,
+					name, 1))
+				{
+					return -1;
+				}
+
 				if (context->levels > 0)
 					recurse(context->accname, fullname,
 						context->levels - 1,
@@ -648,7 +676,7 @@ static int callback(void *ctx, const ntfschar *ntfsname,
 				break;
 			}
 		}
-		free(fullname);
+		ntfs_free(fullname);
 	}
 /* check expected return value */
 	return (0);
@@ -709,9 +737,9 @@ static void loginname(boolean silent)
 	int r;
 
 	ok = FALSE;
-	winname = (char*)malloc(MAXNAMESZ);
-	domain = (char*)malloc(MAXNAMESZ);
-	sid = (char*)malloc(MAXSIDSZ);
+	winname = (char*)ntfs_malloc(MAXNAMESZ);
+	domain = (char*)ntfs_malloc(MAXNAMESZ);
+	sid = (char*)ntfs_malloc(MAXSIDSZ);
 
 	namesz = MAXNAMESZ;
 	domainsz = MAXNAMESZ;
@@ -793,7 +821,7 @@ static boolean outputmap(const char *volume, const char *dir)
 #endif
 
 	done = DENIED;
-	fullname = (char *)malloc(strlen(MAPFILE) + 1
+	fullname = (char *)ntfs_malloc(strlen(MAPFILE) + 1
 				+ strlen(volume) + 1
 				+ (dir ? strlen(dir) + 1 : 0));
 	if (fullname) {
@@ -818,7 +846,7 @@ static boolean outputmap(const char *volume, const char *dir)
 		printf("\n");
 #endif
 
-		backup = (char*)malloc(strlen(fullname) + 5);
+		backup = (char*)ntfs_malloc(strlen(fullname) + 5);
 		if (backup) {
 			strcpy(backup,fullname);
 			strcat(backup,".bak");
@@ -829,7 +857,7 @@ static boolean outputmap(const char *volume, const char *dir)
 				printf("* Old mapping file moved to %s\n",
 					backup);
 			}
-			free(backup);
+			ntfs_free(backup);
 		}
 
 		printf("* Creating file %s\n", fullname);
@@ -898,10 +926,10 @@ static boolean outputmap(const char *volume, const char *dir)
 	}
 	if (!done)
 		fprintf(stderr, "* Could not create mapping file \"%s\"\n",
-				fullname);
+			fullname ? fullname : "");
 
 	if (fullname) {
-		free(fullname);
+		ntfs_free(fullname);
 	}
 
 	return (done);
@@ -955,9 +983,9 @@ static boolean sanitize(void)
 		if (p && p[0] && (p[strlen(p) - 1] == '\n'))
 			p[strlen(p) - 1] = '\0';
 		if (p && p[0]) {
-			firstowner = (struct USERMAPPING*)malloc(
+			firstowner = (struct USERMAPPING*)ntfs_malloc(
 						sizeof(struct USERMAPPING));
-			owner = (char*)malloc(strlen(p) + 1);
+			owner = (char*)ntfs_malloc(strlen(p) + 1);
 			if (firstowner && owner) {
 				strcpy(owner, p);
 				firstowner->next = firstmapping;
@@ -1002,7 +1030,7 @@ static boolean sanitize(void)
 					genericgroup->defined = AGREED;
 				} else {
 					group = (struct USERMAPPING*)
-						malloc(sizeof(
+						ntfs_malloc(sizeof(
 							struct USERMAPPING));
 					sidstr = decodesid(
 						makegroupsid(firstowner->sid));

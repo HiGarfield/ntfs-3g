@@ -166,6 +166,12 @@ static int perr_exit(const char *fmt, ...)
 __attribute__((noreturn))
 static void usage(void)
 {
+#ifdef DEBUG
+#define DEBUG_HELP_MESSAGE \
+		"    -d, --debug            Show debug information\n"
+#else
+#define DEBUG_HELP_MESSAGE ""
+#endif
 
 	printf("\nUsage: %s [OPTIONS] DEVICE1 DEVICE2\n"
 		"    Compare two NTFS volumes and tell the differences.\n"
@@ -173,12 +179,11 @@ static void usage(void)
 		"    -P, --no-progress-bar  Don't show progress bar\n"
 		"    -v, --verbose          More output\n"
 		"    -h, --help             Display this help\n"
-#ifdef DEBUG
-		"    -d, --debug            Show debug information\n"
-#endif
+		DEBUG_HELP_MESSAGE
 		"\n", EXEC_NAME);
 	printf("%s%s", ntfs_bugs, ntfs_home);
 	exit(1);
+#undef DEBUG_HELP_MESSAGE
 }
 
 
@@ -410,7 +415,7 @@ static void print_attribute_name(char *name)
 static void free_name(char **name)
 {
 	if (*name) {
-		free(*name);
+		ntfs_free(*name);
 		*name = NULL;
 	}
 }
@@ -528,9 +533,9 @@ static int setup_cmp_ia(ntfs_attr *na, struct cmp_ia *cia)
 
 	return 0;
 free_ia:
-	free(cia->ia);
+	ntfs_free(cia->ia);
 free_bm:
-	free(cia->bitmap);
+	ntfs_free(cia->bitmap);
 	return -1;
 }
 
@@ -559,7 +564,9 @@ static void cmp_index_allocation(ntfs_attr *na1, ntfs_attr *na2)
 	ib_size = le32_to_cpu(cia1.ia->index.allocated_size) + 0x18;
 
 	bit = 0;
-	while ((u8 *)cia1.tmp_ia < (u8 *)cia1.ia + na1->data_size) {
+		/* only process whole blocks */
+	while (((u8 *)cia1.ia + na1->data_size - (u8 *)cia1.tmp_ia)
+			>= (s64)ib_size) {
 		if (*cia1.byte & (1 << bit)) {
 			ret1 = ntfs_mst_post_read_fixup((NTFS_RECORD *)
 					cia1.tmp_ia, ib_size);
@@ -590,10 +597,10 @@ static void cmp_index_allocation(ntfs_attr *na1, ntfs_attr *na2)
 		}
 	}
 out:
-	free(cia1.ia);
-	free(cia2.ia);
-	free(cia1.bitmap);
-	free(cia2.bitmap);
+	ntfs_free(cia1.ia);
+	ntfs_free(cia2.ia);
+	ntfs_free(cia1.bitmap);
+	ntfs_free(cia2.bitmap);
 	return;
 }
 
